@@ -95,7 +95,7 @@ void* subghz_protocol_encoder_came_atomo_alloc(SubGhzEnvironment* environment) {
     instance->generic.protocol_name = instance->base.protocol->name;
 
     instance->encoder.repeat = 1;
-    instance->encoder.size_upload = 900; //actual size 766+
+    instance->encoder.size_upload = 1024; // worst case 993: 8 parcels x 60 manchester bits, 2 writes per bit
     instance->encoder.upload = malloc(instance->encoder.size_upload * sizeof(LevelDuration));
     instance->encoder.is_running = false;
     return instance;
@@ -388,7 +388,12 @@ SubGhzProtocolStatus
     SubGhzProtocolStatus res = SubGhzProtocolStatusError;
     do {
         if(SubGhzProtocolStatusOk !=
-           subghz_block_generic_deserialize(&instance->generic, flipper_format)) {
+           // The upload is sized for exactly this bit count, and the inner loop counter is a
+           // uint8_t - a key file carrying any other Bit value walks off the buffer
+           subghz_block_generic_deserialize_check_count_bit(
+               &instance->generic,
+               flipper_format,
+               subghz_protocol_came_atomo_const.min_count_bit_for_found)) {
             FURI_LOG_E(TAG, "Deserialize error");
             break;
         }
