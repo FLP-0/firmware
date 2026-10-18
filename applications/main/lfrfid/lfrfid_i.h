@@ -34,7 +34,7 @@
 #include <lfrfid/lfrfid_worker.h>
 
 #include <lfrfid/scenes/lfrfid_scene.h>
-#include <lfrfid/lfrfid_manual_format.h>
+#include "helpers/lfrfid_manual_format.h"
 
 #define LFRFID_TEXT_STORE_SIZE 40
 
