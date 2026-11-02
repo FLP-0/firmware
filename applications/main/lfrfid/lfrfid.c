@@ -181,9 +181,6 @@ static void lfrfid_free(LfRfid* lfrfid) {
     view_dispatcher_remove_view(lfrfid->view_dispatcher, LfRfidViewNumberInput);
     number_input_free(lfrfid->number_input);
 
-    // Variable Item List - only allocated if the user opened a settings page
-    }
-
     // Read custom view
     view_dispatcher_remove_view(lfrfid->view_dispatcher, LfRfidViewRead);
     lfrfid_view_read_free(lfrfid->read_view);
