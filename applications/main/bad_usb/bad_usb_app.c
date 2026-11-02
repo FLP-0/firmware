@@ -84,11 +84,8 @@ static void bad_usb_load_settings(BadUsbApp* app) {
                 flipper_format_rewind(fff);
             }
 
-            if(!flipper_format_read_hex(
-                   fff, "ble_mac", hid_cfg->ble.mac, sizeof(hid_cfg->ble.mac))) {
-                memset(hid_cfg->ble.mac, 0, sizeof(hid_cfg->ble.mac));
-                flipper_format_rewind(fff);
-            }
+            // Sillage: an address or USB ID saved by another firmware is not applied
+            memset(hid_cfg->ble.mac, 0, sizeof(hid_cfg->ble.mac));
 
             if(flipper_format_read_string(fff, "usb_manuf", temp_str)) {
                 strlcpy(
@@ -110,15 +107,8 @@ static void bad_usb_load_settings(BadUsbApp* app) {
                 flipper_format_rewind(fff);
             }
 
-            if(!flipper_format_read_uint32(fff, "usb_vid", &hid_cfg->usb.vid, 1)) {
-                hid_cfg->usb.vid = 0;
-                flipper_format_rewind(fff);
-            }
-
-            if(!flipper_format_read_uint32(fff, "usb_pid", &hid_cfg->usb.pid, 1)) {
-                hid_cfg->usb.pid = 0;
-                flipper_format_rewind(fff);
-            }
+            hid_cfg->usb.vid = 0;
+            hid_cfg->usb.pid = 0;
 
             loaded = true;
         } while(0);

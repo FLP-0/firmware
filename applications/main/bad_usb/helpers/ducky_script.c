@@ -263,16 +263,7 @@ static bool ducky_set_ble_id(BadUsbScript* bad_usb, const char* line) {
     size_t mac_len = sizeof(ble_hid_cfg->mac) * 3; // 2 hex chars + separator per byte
     if(line_len < mac_len + 1) return false; // MAC + at least 1 char for name
 
-    for(size_t i = 0; i < sizeof(ble_hid_cfg->mac); i++) {
-        const char* hex_byte = &line[i * 3];
-        // This sscanf() doesn't work well with %02hhX, need to use a u32
-        uint32_t temp_uint;
-        if(sscanf(hex_byte, "%02lX", &temp_uint) != 1) {
-            return false;
-        }
-        ble_hid_cfg->mac[sizeof(ble_hid_cfg->mac) - 1 - i] = temp_uint;
-    }
-
+    // Sillage: the address in the script is ignored, the device keeps its own
     strlcpy(ble_hid_cfg->name, line + mac_len, sizeof(ble_hid_cfg->name));
     FURI_LOG_D(WORKER_TAG, "set ble id: %s", line);
     return true;

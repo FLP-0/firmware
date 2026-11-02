@@ -43,9 +43,7 @@ struct BadUsbApp {
     Loading* loading;
 
     char ble_name_buf[FURI_HAL_BT_ADV_NAME_LENGTH];
-    uint8_t ble_mac_buf[GAP_MAC_ADDR_SIZE];
     char usb_name_buf[HID_MANUF_PRODUCT_NAME_LEN];
-    uint16_t usb_vidpid_buf[2];
 
     BadUsbAppError error;
     FuriString* file_path;

@@ -9,8 +9,6 @@ enum ConfigIndexBle {
     ConfigIndexBlePersistPairing = ConfigIndexConnection + 1,
     ConfigIndexBlePairingMode,
     ConfigIndexBleSetDeviceName,
-    ConfigIndexBleSetMacAddress,
-    ConfigIndexBleRandomizeMacAddress,
     ConfigIndexBleRestoreDefaults,
     ConfigIndexBleRemovePairing,
 };
@@ -18,8 +16,6 @@ enum ConfigIndexBle {
 enum ConfigIndexUsb {
     ConfigIndexUsbSetManufacturerName = ConfigIndexConnection + 1,
     ConfigIndexUsbSetProductName,
-    ConfigIndexUsbSetVidPid,
-    ConfigIndexUsbRandomizeVidPid,
     ConfigIndexUsbRestoreDefaults,
 };
 
@@ -106,10 +102,6 @@ static void draw_menu(BadUsbApp* bad_usb) {
 
         variable_item_list_add(var_item_list, "Set Device Name", 0, NULL, NULL);
 
-        variable_item_list_add(var_item_list, "Set MAC Address", 0, NULL, NULL);
-
-        variable_item_list_add(var_item_list, "Randomize MAC Address", 0, NULL, NULL);
-
         variable_item_list_add(var_item_list, "Restore BLE Defaults", 0, NULL, NULL);
 
         variable_item_list_add(var_item_list, "Remove BLE Pairing", 0, NULL, NULL);
@@ -117,10 +109,6 @@ static void draw_menu(BadUsbApp* bad_usb) {
         variable_item_list_add(var_item_list, "Set Manufacturer Name", 0, NULL, NULL);
 
         variable_item_list_add(var_item_list, "Set Product Name", 0, NULL, NULL);
-
-        variable_item_list_add(var_item_list, "Set VID and PID", 0, NULL, NULL);
-
-        variable_item_list_add(var_item_list, "Randomize VID and PID", 0, NULL, NULL);
 
         variable_item_list_add(var_item_list, "Restore USB Defaults", 0, NULL, NULL);
     }
@@ -166,23 +154,6 @@ bool bad_usb_scene_config_on_event(void* context, SceneManagerEvent event) {
             case ConfigIndexBleSetDeviceName:
                 scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneConfigBleName);
                 break;
-            case ConfigIndexBleSetMacAddress:
-                scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneConfigBleMac);
-                break;
-            case ConfigIndexBleRandomizeMacAddress:
-                // Apply to current script config
-                furi_hal_random_fill_buf(
-                    bad_usb->script_hid_cfg.ble.mac, sizeof(bad_usb->script_hid_cfg.ble.mac));
-                bad_usb->script_hid_cfg.ble.mac[sizeof(bad_usb->script_hid_cfg.ble.mac) - 1] |=
-                    0b11 << 6; // Set 2 MSB for Random Static Address
-                hid->adjust_config(&bad_usb->script_hid_cfg);
-                // Set in user config to save in settings file
-                memcpy(
-                    bad_usb->user_hid_cfg.ble.mac,
-                    bad_usb->script_hid_cfg.ble.mac,
-                    sizeof(bad_usb->user_hid_cfg.ble.mac));
-                scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneDone);
-                break;
             case ConfigIndexBleRestoreDefaults:
                 // Apply to current script config
                 bad_usb->script_hid_cfg.ble.name[0] = '\0';
@@ -215,21 +186,6 @@ bool bad_usb_scene_config_on_event(void* context, SceneManagerEvent event) {
                 scene_manager_set_scene_state(
                     bad_usb->scene_manager, BadUsbSceneConfigUsbName, false);
                 scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneConfigUsbName);
-                break;
-            case ConfigIndexUsbSetVidPid:
-                scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneConfigUsbVidPid);
-                break;
-            case ConfigIndexUsbRandomizeVidPid:
-                furi_hal_random_fill_buf(
-                    (void*)bad_usb->usb_vidpid_buf, sizeof(bad_usb->usb_vidpid_buf));
-                // Apply to current script config
-                bad_usb->script_hid_cfg.usb.vid = bad_usb->usb_vidpid_buf[0];
-                bad_usb->script_hid_cfg.usb.pid = bad_usb->usb_vidpid_buf[1];
-                hid->adjust_config(&bad_usb->script_hid_cfg);
-                // Set in user config to save in settings file
-                bad_usb->user_hid_cfg.usb.vid = bad_usb->script_hid_cfg.usb.vid;
-                bad_usb->user_hid_cfg.usb.pid = bad_usb->script_hid_cfg.usb.pid;
-                scene_manager_next_scene(bad_usb->scene_manager, BadUsbSceneDone);
                 break;
             case ConfigIndexUsbRestoreDefaults:
                 // Apply to current script config
