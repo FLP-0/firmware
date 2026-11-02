@@ -14,6 +14,17 @@ static void nfc_render_mf_ultralight_counters(const MfUltralightData* data, Furi
         furi_string_cat_printf(str, "\nCounter %u: %lu", i, data->counter[i].counter);
 }
 
+static void nfc_render_mf_ultralight_pwd_pack_lines(
+    const MfUltralightConfigPages* config,
+    FuriString* str) {
+    furi_string_cat_printf(str, "\nPassword: ");
+    nfc_render_iso14443_3a_format_bytes(
+        str, config->password.data, MF_ULTRALIGHT_AUTH_PASSWORD_SIZE);
+
+    furi_string_cat_printf(str, "\nPACK: ");
+    nfc_render_iso14443_3a_format_bytes(str, config->pack.data, MF_ULTRALIGHT_AUTH_PACK_SIZE);
+}
+
 void nfc_render_mf_ultralight_pwd_pack(const MfUltralightData* data, FuriString* str) {
     MfUltralightConfigPages* config;
 
@@ -28,15 +39,13 @@ void nfc_render_mf_ultralight_pwd_pack(const MfUltralightData* data, FuriString*
         furi_string_cat_printf(str, "\e#Some Pages Are Locked!");
     }
 
-    if(has_config) {
-        furi_string_cat_printf(str, "\nPassword: ");
-        nfc_render_iso14443_3a_format_bytes(
-            str, config->password.data, MF_ULTRALIGHT_AUTH_PASSWORD_SIZE);
-
-        furi_string_cat_printf(str, "\nPACK: ");
-        nfc_render_iso14443_3a_format_bytes(str, config->pack.data, MF_ULTRALIGHT_AUTH_PACK_SIZE);
-    } else {
+    if(!has_config) {
         furi_string_cat_printf(str, "\nThis card does not support\npassword protection!");
+    } else if(mf_ultralight_is_pwd_pack_read(data)) {
+        nfc_render_mf_ultralight_pwd_pack_lines(config, str);
+    } else {
+        // Unauthenticated reads mask these pages to zero - don't show 00 00 00 00 as a password.
+        furi_string_cat_printf(str, "\nPassword not captured.");
     }
 
     nfc_render_mf_ultralight_pages_count(data, str);
@@ -159,6 +168,11 @@ void nfc_render_mf_ultralight_info(
     nfc_render_mf_ultralight_pages_count(data, str);
 
     nfc_render_mf_ultralight_counters(data, str);
+
+    // PWD/PACK is a verbose extra, like the other Full-only fields.
+    if(format_type == NfcProtocolFormatTypeFull) {
+        nfc_render_mf_ultralight_pwd_pack_if_read(data, str);
+    }
 }
 
 void nfc_render_mf_ultralight_dump(const MfUltralightData* data, FuriString* str) {

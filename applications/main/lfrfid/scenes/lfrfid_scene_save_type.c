@@ -26,7 +26,7 @@ void lfrfid_scene_save_type_on_enter(void* context) {
             app);
 
         // the Casi-Rusco badge is an EM4100 frame, so it sits with those
-        if(i == LFRFIDProtocolEM4100_16) {
+        if(i == LFRFIDProtocolEM410016) {
             lfrfid_manual_format_get_label(LFRFID_MANUAL_FORMAT_CASI, protocol_string);
             submenu_add_item(
                 submenu,
