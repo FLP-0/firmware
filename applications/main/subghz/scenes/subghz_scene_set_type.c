@@ -113,7 +113,11 @@ static const char* submenu_names[SetTypeMAX] = {
 void subghz_scene_set_type_on_enter(void* context) {
     SubGhz* subghz = context;
 
+    // Sillage: rolling code protocols are receive only, so no key can be generated for them
     for(SetType i = 0; i < SetTypeMAX; i++) {
+        GenInfo gen_info;
+        subghz_scene_set_type_fill_generation_infos(&gen_info, i);
+        if(gen_info.type != GenData) continue;
         submenu_add_item(
             subghz->submenu, submenu_names[i], i, subghz_scene_set_type_submenu_callback, subghz);
     }

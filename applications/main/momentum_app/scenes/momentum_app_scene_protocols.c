@@ -2,8 +2,7 @@
 
 enum VarItemListIndex {
     VarItemListIndexSubghzFreqs,
-    VarItemListIndexSubghzBypass,
-    VarItemListIndexSubghzExtend,
+    VarItemListIndexRadioBudget,
     VarItemListIndexGpioPins,
     VarItemListIndexFileNamingPrefix,
 };
@@ -11,16 +10,6 @@ enum VarItemListIndex {
 void momentum_app_scene_protocols_var_item_list_callback(void* context, uint32_t index) {
     MomentumApp* app = context;
     view_dispatcher_send_custom_event(app->view_dispatcher, index);
-}
-
-static void momentum_app_scene_protocols_subghz_bypass_changed(VariableItem* item) {
-    MomentumApp* app = variable_item_get_context(item);
-    view_dispatcher_send_custom_event(app->view_dispatcher, VarItemListIndexSubghzBypass);
-}
-
-static void momentum_app_scene_protocols_subghz_extend_changed(VariableItem* item) {
-    MomentumApp* app = variable_item_get_context(item);
-    view_dispatcher_send_custom_event(app->view_dispatcher, VarItemListIndexSubghzExtend);
 }
 
 static void momentum_app_scene_protocols_file_naming_prefix_changed(VariableItem* item) {
@@ -31,6 +20,61 @@ static void momentum_app_scene_protocols_file_naming_prefix_changed(VariableItem
     app->save_settings = true;
 }
 
+static void momentum_app_scene_protocols_show_radio_budget(MomentumApp* app) {
+    FuriString* text = furi_string_alloc();
+
+    FuriHalSubGhzBandStatus band;
+    for(size_t i = 0; furi_hal_subghz_policy_get_band(i, &band); i++) {
+        if(band.wait_ms) {
+            furi_string_cat_printf(
+                text, "%s: wait %lu min\n", band.name, (band.wait_ms + 59999) / 60000);
+        } else {
+            furi_string_cat_printf(
+                text, "%s: %lu/%lu s\n", band.name, band.remaining_ms / 1000, band.budget_ms / 1000);
+        }
+    }
+
+    uint32_t frequency = 0;
+    const SubGhzTx refusal = furi_hal_subghz_policy_get_last_refusal(&frequency);
+    const char* reason = NULL;
+    switch(refusal) {
+    case SubGhzTxAllowed:
+        break;
+    case SubGhzTxBlockedBudget:
+        reason = "budget used up";
+        break;
+    case SubGhzTxBlockedExternal:
+        reason = "external module";
+        break;
+    case SubGhzTxBlockedDynamic:
+        reason = "rolling code";
+        break;
+    default:
+        reason = "outside EU bands";
+        break;
+    }
+    if(!reason) {
+        furi_string_cat_str(text, "Nothing refused");
+    } else if(frequency) {
+        furi_string_cat_printf(
+            text,
+            "Refused %lu.%02lu MHz:\n%s",
+            frequency / 1000000,
+            (frequency % 1000000) / 10000,
+            reason);
+    } else {
+        furi_string_cat_printf(text, "Refused: %s", reason);
+    }
+
+    DialogMessage* msg = dialog_message_alloc();
+    dialog_message_set_header(msg, "Radio Budget (EU, 1 h)", 64, 2, AlignCenter, AlignTop);
+    dialog_message_set_buttons(msg, NULL, "OK", NULL);
+    dialog_message_set_text(msg, furi_string_get_cstr(text), 2, 15, AlignLeft, AlignTop);
+    dialog_message_show(app->dialogs, msg);
+    dialog_message_free(msg);
+    furi_string_free(text);
+}
+
 void momentum_app_scene_protocols_on_enter(void* context) {
     MomentumApp* app = context;
     VariableItemList* var_item_list = app->var_item_list;
@@ -39,24 +83,8 @@ void momentum_app_scene_protocols_on_enter(void* context) {
     item = variable_item_list_add(var_item_list, "SubGHz Freqs", 0, NULL, app);
     variable_item_set_current_value_text(item, ">");
 
-    item = variable_item_list_add(
-        var_item_list,
-        "SubGHz Bypass Region Lock",
-        2,
-        momentum_app_scene_protocols_subghz_bypass_changed,
-        app);
-    variable_item_set_current_value_index(item, app->subghz_bypass);
-    variable_item_set_current_value_text(item, app->subghz_bypass ? "ON" : "OFF");
-
-    item = variable_item_list_add(
-        var_item_list,
-        "SubGHz Extend Freq Bands",
-        2,
-        momentum_app_scene_protocols_subghz_extend_changed,
-        app);
-    variable_item_set_current_value_index(item, app->subghz_extend);
-    variable_item_set_current_value_text(item, app->subghz_extend ? "ON" : "OFF");
-    variable_item_set_locked(item, !app->subghz_bypass, "Must bypass\nregion lock\nfirst!");
+    item = variable_item_list_add(var_item_list, "Radio Budget", 0, NULL, app);
+    variable_item_set_current_value_text(item, ">");
 
     item = variable_item_list_add(var_item_list, "GPIO Pins", 0, NULL, app);
     variable_item_set_current_value_text(item, ">");
@@ -93,54 +121,9 @@ bool momentum_app_scene_protocols_on_event(void* context, SceneManagerEvent even
             scene_manager_set_scene_state(app->scene_manager, MomentumAppSceneProtocolsFreqs, 0);
             scene_manager_next_scene(app->scene_manager, MomentumAppSceneProtocolsFreqs);
             break;
-        case VarItemListIndexSubghzBypass:
-        case VarItemListIndexSubghzExtend: {
-            bool* setting = (event.event == VarItemListIndexSubghzBypass) ? &app->subghz_bypass :
-                                                                            &app->subghz_extend;
-            VariableItem* item = variable_item_list_get(app->var_item_list, event.event);
-            bool value = variable_item_get_current_value_index(item);
-            if(value == *setting) value = !value; // Invoked via click
-            bool change = !value; // Change without confirm if going from ON to OFF
-            if(value) {
-                DialogMessage* msg = dialog_message_alloc();
-                dialog_message_set_header(msg, "Are you sure?", 64, 4, AlignCenter, AlignTop);
-                dialog_message_set_buttons(msg, "No", NULL, "Yes");
-                dialog_message_set_text(
-                    msg,
-                    (event.event == VarItemListIndexSubghzBypass) ? "Unlocks TX to 300-350,\n"
-                                                                    "387-467, 779-928 MHz\n"
-                                                                    "Use responsibly, check\n"
-                                                                    "local laws" :
-                                                                    "Extends TX to 281-361,\n"
-                                                                    "378-481, 749-962 MHz\n"
-                                                                    "Use at own risk, may\n"
-                                                                    "damage Flipper",
-                    64,
-                    36,
-                    AlignCenter,
-                    AlignCenter);
-                if(dialog_message_show(app->dialogs, msg) == DialogMessageButtonRight) {
-                    change = true;
-                }
-                dialog_message_free(msg);
-            }
-            if(change) {
-                *setting = value;
-                app->save_subghz = true;
-                app->require_reboot = true;
-                if(event.event == VarItemListIndexSubghzBypass) {
-                    variable_item_set_locked(
-                        variable_item_list_get(app->var_item_list, VarItemListIndexSubghzExtend),
-                        !value,
-                        NULL);
-                }
-            } else {
-                value = !value;
-            }
-            variable_item_set_current_value_index(item, value);
-            variable_item_set_current_value_text(item, value ? "ON" : "OFF");
+        case VarItemListIndexRadioBudget:
+            momentum_app_scene_protocols_show_radio_budget(app);
             break;
-        }
         case VarItemListIndexGpioPins:
             scene_manager_set_scene_state(app->scene_manager, MomentumAppSceneProtocolsGpio, 0);
             scene_manager_next_scene(app->scene_manager, MomentumAppSceneProtocolsGpio);

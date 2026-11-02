@@ -15,7 +15,6 @@ App(
         "!minmea.c",
         "!subghz_cli.c",
         "!subghz_chat.c",
-        "!subghz_extended_freq.c",
         "!subghz_gen_info.c",
         "!subghz_txrx_create_protocol_key.c",
         "!subghz_scene_set_button.c",
@@ -91,11 +90,3 @@ App(
     sources=["subghz_cli.c", "helpers/subghz_chat.c"],
 )
 
-App(
-    appid="subghz_load_extended_settings",
-    targets=["f7"],
-    apptype=FlipperAppType.STARTUP,
-    entry_point="subghz_extended_freq",
-    sources=["subghz_extended_freq.c"],
-    order=650,
-)

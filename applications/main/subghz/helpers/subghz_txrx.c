@@ -335,8 +335,9 @@ SubGhzTxRxStartTxState subghz_txrx_tx_start(SubGhzTxRx* instance, FlipperFormat*
             subghz_transmitter_alloc_init(instance->environment, furi_string_get_cstr(temp_str));
 
         if(instance->transmitter) {
-            if(subghz_transmitter_deserialize(instance->transmitter, flipper_format) ==
-               SubGhzProtocolStatusOk) {
+            const SubGhzProtocolStatus status =
+                subghz_transmitter_deserialize(instance->transmitter, flipper_format);
+            if(status == SubGhzProtocolStatusOk) {
                 if(strcmp(furi_string_get_cstr(preset->name), "") != 0) {
                     subghz_txrx_begin(
                         instance,
@@ -362,6 +363,8 @@ SubGhzTxRxStartTxState subghz_txrx_tx_start(SubGhzTxRx* instance, FlipperFormat*
                     subghz_devices_start_async_tx(
                         instance->radio_device, subghz_transmitter_yield, instance->transmitter);
                 }
+            } else if(status == SubGhzProtocolStatusErrorDynamicTx) {
+                ret = SubGhzTxRxStartTxStateErrorDynamic;
             } else {
                 ret = SubGhzTxRxStartTxStateErrorParserOthers;
             }
@@ -624,8 +627,9 @@ bool subghz_txrx_protocol_is_transmittable(SubGhzTxRx* instance, bool check_type
         return ((protocol->flag & SubGhzProtocolFlag_Send) == SubGhzProtocolFlag_Send) &&
                protocol->encoder->deserialize && protocol->type == SubGhzProtocolTypeStatic;
     }
+    // Sillage: rolling code protocols are receive only
     return ((protocol->flag & SubGhzProtocolFlag_Send) == SubGhzProtocolFlag_Send) &&
-           protocol->encoder->deserialize;
+           protocol->encoder->deserialize && protocol->type != SubGhzProtocolTypeDynamic;
 }
 
 void subghz_txrx_receiver_set_filter(SubGhzTxRx* instance, SubGhzProtocolFlag filter) {

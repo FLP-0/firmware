@@ -30,7 +30,13 @@ bool subghz_tx_start(SubGhz* subghz, FlipperFormat* flipper_format) {
     case SubGhzTxRxStartTxStateErrorOnlyRx:
         uint32_t frequency = subghz_txrx_get_preset(subghz->txrx).frequency;
         SubGhzTx can_tx = subghz_txrx_radio_device_check_tx(subghz->txrx, frequency);
+        // The chip may be tuned elsewhere than the signal says, what it refuses still stands
+        if(can_tx == SubGhzTxAllowed) can_tx = SubGhzTxBlockedRegion;
+        furi_hal_subghz_policy_set_last_refusal(can_tx, frequency);
         subghz_dialog_message_freq_error(subghz, can_tx);
+        break;
+    case SubGhzTxRxStartTxStateErrorDynamic:
+        subghz_dialog_message_freq_error(subghz, SubGhzTxBlockedDynamic);
         break;
 
     default:
@@ -41,37 +47,45 @@ bool subghz_tx_start(SubGhz* subghz, FlipperFormat* flipper_format) {
 }
 
 void subghz_dialog_message_freq_error(SubGhz* subghz, SubGhzTx can_tx) {
-    DialogsApp* dialogs = subghz->dialogs;
-    DialogMessage* message = dialog_message_alloc();
+    if(can_tx == SubGhzTxAllowed) return;
+
     const char* header_text = "Transmission is blocked";
-    const char* message_text;
+    FuriString* message_text = furi_string_alloc();
 
     switch(can_tx) {
-    case SubGhzTxAllowed:
-    default:
-        return;
-    case SubGhzTxBlockedRegionNotProvisioned:
-        message_text = "Missing region file.\nReinstall firmware\nwith Web/App\nor bypass region.";
+    case SubGhzTxBlockedBudget: {
+        uint32_t frequency = subghz_txrx_get_preset(subghz->txrx).frequency;
+        uint32_t wait_min = (furi_hal_subghz_policy_get_wait_ms(frequency) + 59999) / 60000;
+        furi_string_printf(
+            message_text, "Hourly airtime of\nthis band used up.\nTry again in\n%lu min", wait_min);
         break;
-    case SubGhzTxBlockedRegion:
-        message_text = "Frequency outside\nof region range.\nMNTM > Protocols\n> Bypass Region";
+    }
+    case SubGhzTxBlockedExternal:
+        furi_string_set(message_text, "External module\nis receive only.");
         break;
-    case SubGhzTxBlockedDefault:
-        message_text = "Frequency outside\nof default range.\nMNTM > Protocols\n> Extend Bands";
+    case SubGhzTxBlockedDynamic:
+        furi_string_set(message_text, "Rolling codes\nare receive only.");
         break;
     case SubGhzTxUnsupported:
         header_text = "Frequency not supported";
-        message_text = "Frequency is\noutside of\nsupported range.";
+        furi_string_set(message_text, "Frequency is\noutside of\nsupported range.");
+        break;
+    default:
+        furi_string_set(message_text, "Frequency outside\nof the EU bands.\nReceive only.");
         break;
     }
 
+    DialogsApp* dialogs = subghz->dialogs;
+    DialogMessage* message = dialog_message_alloc();
     dialog_message_set_header(message, header_text, 64, 3, AlignCenter, AlignTop);
-    dialog_message_set_text(message, message_text, 3, 20, AlignLeft, AlignTop);
+    dialog_message_set_text(
+        message, furi_string_get_cstr(message_text), 3, 20, AlignLeft, AlignTop);
 
     dialog_message_set_icon(message, &I_WarningDolphinFlip_45x42, 83, 22);
 
     dialog_message_show(dialogs, message);
     dialog_message_free(message);
+    furi_string_free(message_text);
 }
 
 bool subghz_key_load(SubGhz* subghz, const char* file_path, bool show_dialog) {
@@ -124,13 +138,7 @@ bool subghz_key_load(SubGhz* subghz, const char* file_path, bool show_dialog) {
             break;
         }
 
-        can_tx = subghz_txrx_radio_device_check_tx(subghz->txrx, temp_data32);
-        if(can_tx != SubGhzTxAllowed) {
-            FURI_LOG_E(TAG, "This frequency can only be used for RX");
-
-            load_key_state = SubGhzLoadKeyStateOnlyRx;
-            break;
-        }
+        // Sillage: any saved signal can be opened and read, the transmit path refuses what it must
 
         //Load preset
         if(!flipper_format_read_string(fff_data_file, "Preset", temp_str)) {

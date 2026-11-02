@@ -99,11 +99,15 @@ void subghz_cli_command_tx_carrier(PipeSide* pipe, FuriString* args, void* conte
     if(furi_hal_subghz_tx()) {
         printf("Transmitting at frequency %lu Hz\r\n", frequency);
         printf("Press CTRL+C to stop\r\n");
-        while(!cli_is_pipe_broken_or_is_etx_next_char(pipe)) {
+        while(!cli_is_pipe_broken_or_is_etx_next_char(pipe) &&
+              furi_hal_subghz_tx_is_within_budget()) {
             furi_delay_ms(250);
         }
+        if(!furi_hal_subghz_tx_is_within_budget()) {
+            printf("Airtime budget of this band is used up, transmission stopped\r\n");
+        }
     } else {
-        printf("This frequency can only be used for RX in your settings/region\r\n");
+        printf("Transmission refused: outside the EU bands or airtime budget used up\r\n");
     }
 
     furi_hal_subghz_set_path(FuriHalSubGhzPathIsolate);
@@ -253,7 +257,7 @@ void subghz_cli_command_tx(PipeSide* pipe, FuriString* args, void* context) {
         subghz_devices_stop_async_tx(device);
 
     } else {
-        printf("Transmission on this frequency is restricted by your settings/region\r\n");
+        printf("Transmission refused: outside the EU bands or airtime budget used up\r\n");
     }
 
     subghz_devices_sleep(device);
@@ -791,7 +795,7 @@ void subghz_cli_command_tx_from_file(PipeSide* pipe, FuriString* args, void* con
                 subghz_devices_stop_async_tx(device);
 
             } else {
-                printf("Transmission on this frequency is restricted in your settings/region\r\n");
+                printf("Transmission refused: outside the EU bands or airtime budget used up\r\n");
             }
 
             if(!strcmp(furi_string_get_cstr(temp_str), "RAW")) {

@@ -10,7 +10,6 @@ enum SubGhzSettingIndex {
     SubGhzSettingIndexRAWSound = SubGhzSettingIndexHopping,
     SubGhzSettingIndexBinRAW,
     SubGhzSettingIndexRAWRSSIThreshold = SubGhzSettingIndexBinRAW,
-    SubGhzSettingIndexRepeater,
     SubGhzSettingIndexRemoveDuplicates,
     SubGhzSettingIndexDeleteOldSignals,
     SubGhzSettingIndexAutosave,
@@ -106,20 +105,6 @@ const float hopping_mode_value[HOPPING_MODE_COUNT] = {
     -50.0f,
     -45.0f,
     -40.0f,
-};
-
-#define REPEATER_COUNT 4
-const char* const repeater_text[REPEATER_COUNT] = {
-    "OFF",
-    "Normal",
-    "Long",
-    "Short",
-};
-const uint32_t repeater_value[REPEATER_COUNT] = {
-    SubGhzRepeaterStateOff,
-    SubGhzRepeaterStateOn,
-    SubGhzRepeaterStateOnLong,
-    SubGhzRepeaterStateOnShort,
 };
 
 static void subghz_scene_receiver_config_set_ignore_filter(
@@ -326,55 +311,6 @@ static void subghz_scene_receiver_config_set_bin_raw(VariableItem* item) {
     subghz->repeater_bin_raw_was_off = false;
 }
 
-static void subghz_scene_receiver_config_set_repeater(VariableItem* item) {
-    SubGhz* subghz = variable_item_get_context(item);
-    uint8_t index = variable_item_get_current_value_index(item);
-
-    if(subghz->repeater == SubGhzRepeaterStateOff &&
-       subghz_history_get_last_index(subghz->history)) {
-        scene_manager_set_scene_state(
-            subghz->scene_manager, SubGhzSceneReceiverConfig, SubGhzSettingIndexRepeater);
-        view_dispatcher_send_custom_event(
-            subghz->view_dispatcher, SubGhzCustomEventSceneSettingRepeater);
-        return;
-    }
-
-    //Set menu Text.
-    variable_item_set_current_value_text(item, repeater_text[index]);
-
-    //Save state and in last settings.
-    subghz->repeater = repeater_value[index];
-    subghz->last_settings->repeater_state = repeater_value[index];
-
-    //Get the BinRAW menu for state change.
-    VariableItem* bin_raw_menu =
-        variable_item_list_get(subghz->variable_item_list, SubGhzSettingIndexBinRAW);
-
-    //Change BinRAW to ON or OFF as required, and remember whether I changed it! (Put back for the user.)
-    if(repeater_value[index] != SubGhzRepeaterStateOff) {
-        if((subghz->filter & SubGhzProtocolFlag_BinRAW) == 0) {
-            //Repeater is on, Binraw is Off.
-            variable_item_set_current_value_index(
-                bin_raw_menu, 1 /*Index of ON in BIN_Raw menu!*/);
-            subghz_scene_receiver_config_set_bin_raw(bin_raw_menu);
-            subghz->repeater_bin_raw_was_off = true;
-        }
-
-        //Lock the BinRAW menu, Flipper doesnt understand everything so BinRAW makes every key send.
-        variable_item_set_locked(bin_raw_menu, true, NULL);
-    } else {
-        //Put BinRAW back how it was, if we changed it.
-        if(subghz->repeater_bin_raw_was_off) {
-            variable_item_set_current_value_index(
-                bin_raw_menu, 0 /*Index of OFF in BIN_Raw menu!*/);
-            subghz_scene_receiver_config_set_bin_raw(bin_raw_menu);
-        }
-
-        //Lock the BinRAW menu, Flipper doesnt understand everything so BinRAW makes very key send.
-        variable_item_set_locked(bin_raw_menu, false, NULL);
-    }
-}
-
 static void subghz_scene_receiver_config_set_raw_threshold_rssi(VariableItem* item) {
     SubGhz* subghz = variable_item_get_context(item);
     uint8_t index = variable_item_get_current_value_index(item);
@@ -570,17 +506,6 @@ void subghz_scene_receiver_config_on_enter(void* context) {
         variable_item_set_current_value_text(item, combobox_text[value_index]);
         variable_item_set_locked(
             item, subghz->repeater != SubGhzRepeaterStateOff, "Turn off\nRepeater\nto do that!");
-
-        item = variable_item_list_add(
-            subghz->variable_item_list,
-            "Repeater",
-            REPEATER_COUNT,
-            subghz_scene_receiver_config_set_repeater,
-            subghz);
-
-        value_index = value_index_uint32(subghz->repeater, repeater_value, REPEATER_COUNT);
-        variable_item_set_current_value_index(item, value_index);
-        variable_item_set_current_value_text(item, repeater_text[value_index]);
 
         item = variable_item_list_add(
             subghz->variable_item_list,

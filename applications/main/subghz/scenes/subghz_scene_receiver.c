@@ -318,8 +318,9 @@ void subghz_scene_receiver_on_enter(void* context) {
     if(!subghz->timer)
         subghz->timer = furi_timer_alloc(repeater_stop_callback, FuriTimerTypeOnce, subghz);
 
-    //Remember if the repeater was loaded, and do cleanups we need.
-    subghz->repeater = subghz->last_settings->repeater_state;
+    //Sillage: the automatic relay of received signals is off, whatever the settings file says.
+    subghz->last_settings->repeater_state = SubGhzRepeaterStateOff;
+    subghz->repeater = SubGhzRepeaterStateOff;
 
     //Did the user set BinRAW or me?
     if(subghz->repeater != SubGhzRepeaterStateOff) {

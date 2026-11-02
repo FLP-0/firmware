@@ -36,46 +36,6 @@ const char* const gps_text[GPS_COUNT] = {
     "115200",
 };
 
-#define DEBUG_COUNTER_COUNT 17
-const char* const debug_counter_text[DEBUG_COUNTER_COUNT] = {
-    "+1",
-    "+2",
-    "+3",
-    "+4",
-    "+5",
-    "+10",
-    "+50",
-    "OVFL",
-    "OFEX",
-    "No",
-    "-1",
-    "-2",
-    "-3",
-    "-4",
-    "-5",
-    "-10",
-    "-50",
-};
-const int32_t debug_counter_val[DEBUG_COUNTER_COUNT] = {
-    1,
-    2,
-    3,
-    4,
-    5,
-    10,
-    50,
-    65535,
-    -2147483647,
-    0,
-    -1,
-    -2,
-    -3,
-    -4,
-    -5,
-    -10,
-    -50,
-};
-
 //TX Power
 #define TX_POWER_COUNT 9
 const char* const tx_power_text[TX_POWER_COUNT] = {
@@ -125,13 +85,6 @@ static void subghz_scene_receiver_config_set_debug_pin(VariableItem* item) {
     variable_item_set_current_value_text(item, debug_pin_text[index]);
 
     subghz_txrx_set_debug_pin_state(subghz->txrx, index == 1);
-}
-
-static void subghz_scene_receiver_config_set_debug_counter(VariableItem* item) {
-    uint8_t index = variable_item_get_current_value_index(item);
-
-    variable_item_set_current_value_text(item, debug_counter_text[index]);
-    furi_hal_subghz_set_rolling_counter_mult(debug_counter_val[index]);
 }
 
 static void subghz_scene_receiver_config_set_gps(VariableItem* item) {
@@ -237,21 +190,6 @@ void subghz_scene_radio_settings_on_enter(void* context) {
     value_index = subghz->last_settings->protocol_file_names;
     variable_item_set_current_value_index(item, value_index);
     variable_item_set_current_value_text(item, on_off_text[value_index]);
-
-    item = variable_item_list_add(
-        variable_item_list,
-        "Counter Incr.",
-        furi_hal_rtc_is_flag_set(FuriHalRtcFlagDebug) ? DEBUG_COUNTER_COUNT : 3,
-        subghz_scene_receiver_config_set_debug_counter,
-        subghz);
-    value_index = value_index_int32(
-        furi_hal_subghz_get_rolling_counter_mult(),
-        debug_counter_val,
-        furi_hal_rtc_is_flag_set(FuriHalRtcFlagDebug) ? DEBUG_COUNTER_COUNT : 3);
-    furi_hal_subghz_set_rolling_counter_mult(debug_counter_val[value_index]);
-
-    variable_item_set_current_value_index(item, value_index);
-    variable_item_set_current_value_text(item, debug_counter_text[value_index]);
 
     item = variable_item_list_add(
         variable_item_list,
