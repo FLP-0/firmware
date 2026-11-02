@@ -10,20 +10,20 @@
 #define FREQ_433 433920000U
 #define FREQ_868 868350000U
 
-// Legal limits of Decision (EU) 2022/180: 10 % and 1 % of one hour, less the stop margin
+// Legal limits of Decision (EU) 2025/105: 10 % and 1 % of one hour, less the stop margin
 #define BUDGET_433 (360000U - RF_POLICY_STOP_MARGIN_MS)
 #define BUDGET_868 (36000U - RF_POLICY_STOP_MARGIN_MS)
 
 static int failures = 0;
 static int checks = 0;
 
-#define CHECK(condition)                                               \
-    do {                                                               \
-        checks++;                                                      \
-        if(!(condition)) {                                             \
-            failures++;                                                \
+#define CHECK(condition)                                                \
+    do {                                                                \
+        checks++;                                                       \
+        if(!(condition)) {                                              \
+            failures++;                                                 \
             printf("FAIL %s:%d: %s\n", __func__, __LINE__, #condition); \
-        }                                                              \
+        }                                                               \
     } while(0)
 
 static void test_band_edges(void) {

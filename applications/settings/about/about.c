@@ -14,6 +14,21 @@
 
 typedef DialogMessageButton (*AboutDialogScreen)(DialogsApp* dialogs, DialogMessage* message);
 
+static DialogMessageButton about_screen_sillage(DialogsApp* dialogs, DialogMessage* message) {
+    dialog_message_set_header(message, "Sillage firmware", 0, 0, AlignLeft, AlignTop);
+    dialog_message_set_text(
+        message,
+        "Modified from Momentum, Official\n"
+        "and Unleashed. GPL-3.0, no warranty.\n"
+        "Not affiliated with them. Radio\n"
+        "limits: not a certification.",
+        0,
+        13,
+        AlignLeft,
+        AlignTop);
+    return dialog_message_show(dialogs, message);
+}
+
 static DialogMessageButton about_screen_product(DialogsApp* dialogs, DialogMessage* message) {
     DialogMessageButton result;
 
@@ -185,13 +200,7 @@ static DialogMessageButton about_screen_fw_version(DialogsApp* dialogs, DialogMe
             api_minor,
             c2_ver ? c2_ver->StackTypeString : "<none>",
             version_get_target(ver));
-        if(!strcmp(version_get_version(ver), "mntm-dev") &&
-           strcmp(version_get_gitbranch(ver), "dev")) {
-            // Not a tag but not dev branch, show custom branch
-            furi_string_cat(buffer, version_get_gitbranch(ver));
-        } else {
-            furi_string_cat(buffer, "momentum-fw.dev");
-        }
+        furi_string_cat(buffer, version_get_gitbranch(ver));
     }
 
     dialog_message_set_header(message, "Firmware Info:", 0, 0, AlignLeft, AlignTop);
@@ -203,6 +212,7 @@ static DialogMessageButton about_screen_fw_version(DialogsApp* dialogs, DialogMe
 }
 
 const AboutDialogScreen about_screens[] = {
+    about_screen_sillage,
     about_screen_product,
     about_screen_hw_version,
     about_screen_fw_version,

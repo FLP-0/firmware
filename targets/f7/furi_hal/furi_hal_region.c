@@ -5,7 +5,7 @@
 // Sillage: the European Union table applies on every device, whatever its hardware
 // region says and whatever a region file on the SD card holds. Same bands as rf_policy.
 // Power is in dBm e.r.p. and duty cycle in percent, from bands 44b and 48 of Decision
-// (EU) 2022/180. The firmware enforces the duty cycle through rf_policy; it cannot measure e.r.p.
+// (EU) 2025/105. The firmware enforces the duty cycle through rf_policy; it cannot measure e.r.p.
 static const FuriHalRegion furi_hal_region_eu = {
     .country_code = "EU",
     .bands_count = 2,

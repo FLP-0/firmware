@@ -54,6 +54,7 @@ App(
         "subghz.c",
         "subghz_i.c",
         "helpers/subghz_gen_info.c",
+        "helpers/subghz_tx_journal.c",
         "helpers/subghz_txrx.c",
         "helpers/subghz_txrx_create_protocol_key.c",
         "scenes/subghz_scene.c",

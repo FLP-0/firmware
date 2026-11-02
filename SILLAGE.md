@@ -1,0 +1,133 @@
+# Sillage : origine, modifications et crédits
+
+**Sillage est une version modifiée de Momentum Firmware, sous licence GPL-3.0, sans aucune garantie.** Modifications datées du 2 novembre 2026, détaillées ci-dessous et dans l'historique git. Le texte de la licence est dans [`LICENSE`](LICENSE).
+
+Sillage n'est affilié ni à Flipper Devices, ni à Momentum, ni à Unleashed, ni à RogueMaster.
+
+## Réalisé avec une IA, malgré la politique de Momentum
+
+Ce fork a été réalisé avec Claude (Anthropic). Les commits concernés portent la ligne `Co-Authored-By`.
+
+Le fichier [`AGENTS.md`](AGENTS.md) de Momentum demande aux IA de ne rien générer ni modifier dans ce code, et de prévenir leur utilisateur. Le propriétaire de ce dépôt en a été informé et a choisi de continuer pour un fork privé. Ce choix ne correspond donc pas à ce que souhaitent les mainteneurs de Momentum. Le fichier reste en place, sans modification.
+
+**Rien de ce dépôt ne doit être proposé à Momentum :** ni pull request, ni issue, ni correctif. Si tu réutilises ce code ailleurs, garde cette mention.
+
+## Sources
+
+| Source | Référence | Date | Utilisation |
+|---|---|---|---|
+| [Momentum](https://github.com/Next-Flip/Momentum-Firmware), branche `dev` | `d3f89dfe2e` | 18 août 2026 | Squelette, historique complet importé |
+| [Officiel](https://github.com/flipperdevices/flipperzero-firmware) `1.5.1` | `9e810dc399` | 15 oct. 2026 | `git merge` |
+| [Unleashed](https://github.com/DarkFlippers/unleashed-firmware) `unlshd-094` | `2f62b3ab5d` | 14 oct. 2026 | 44 commits choisis, en `cherry-pick -x` |
+| [RogueMaster](https://github.com/RogueMaster/flipperzero-firmware-wPlugins), branche `420` | `99930e2fe6` | 1er nov. 2026 | Lecteur de bobines Bambu |
+| [Momentum-Apps](https://github.com/Next-Flip/Momentum-Apps) | `55a446b1b` | | Copie sélectionnée dans `applications/external` |
+
+L'API du firmware est en version 88.5, contre 87.1 pour Momentum et 88.2 pour l'officiel 1.5.1.
+
+## Ce qui a été ajouté depuis les autres firmwares
+
+- **Officiel 1.5.1 :** toute la version, dont le passage à l'API 88 et les correctifs NFC et stockage.
+- **Unleashed, fiabilité :**
+  - EMV : longueurs bornées, côté carte et côté fichier
+  - Type 4 Tag : plantages et écritures corrigés
+  - parseurs de cartes : fuites mémoire et doubles libérations corrigées
+  - NFC, RFID et iButton : le nouveau fichier est écrit avant de supprimer l'ancien
+  - Sub-GHz : corruption des fichiers RAW, émission sans fin via RPC, état de l'analyseur de fréquence, plantage de `subghz chat`
+  - RPC : plantage sur un statut de chargement non géré
+  - RFID : lecture des T5577 contenant plusieurs ID EM4100, lecture des cartes Keri
+- **Unleashed, fonctions :**
+  - NFC : MIFARE Plus SL3 et 2K SL1, MIFARE Ultralight AES, Ultralight C dans Add Manually
+  - RFID : écriture sur Hitag micro, effacement des T5577, saisie manuelle par code site et numéro, lecture HID
+  - iButton : choix des types de blancs à essayer en écriture
+- **RogueMaster :** lecture des bobines Bambu dans NFC (plugin d'U-Zyn Chua, projet flipper-bambu).
+
+## Ce qui est propre à Sillage
+
+- **Verrou radio dans le noyau :** fréquence, temps d'émission par bande, puissance, CC1101 externe en réception seule, codes tournants en lecture seule. Le détail et ses limites sont dans [`documentation/CONFORMITE_UE.md`](documentation/CONFORMITE_UE.md).
+- **Budget radio :** temps restant par bande et dernier refus, dans le menu `Momentum > Protocols > Radio Budget` et sur une page du Passeport (gauche et droite).
+- **Refus expliqués :** Sub-GHz indique la cause (fréquence, budget et attente en minutes, module externe, code tournant).
+- **Journal d'émission :** désactivé par défaut, `Sub-GHz > Radio Settings > TX Journal`. Il écrit la date, la fréquence, la durée et le résultat dans `/ext/subghz/tx_journal.log`, avec rotation à 64 Ko.
+- **Mention légale :** premier écran de `Settings > About`.
+- **Identité :** origine `Sillage`, versions `slg-001`, `slg-002`… Les chemins internes Momentum et l'app de réglages ne changent pas, pour garder ta carte SD et tes Asset Packs.
+- **Vérifications :** `scripts/sillage_host_tests.sh`, `scripts/sillage_audit.py` et de nouveaux tests unitaires Sub-GHz.
+
+## Ce qui a été retiré, et pourquoi
+
+Le périmètre retenu est « audit de son propre matériel ». Les apps ci-dessous sont absentes du dépôt. Rien n'empêche techniquement d'en réinstaller : ce choix limite ce que le firmware fournit, il ne décide pas de ce qui est légal.
+
+| Motif | Apps |
+|---|---|
+| Attaques Wi-Fi | `esp8266_deauth`, `wifi_deauther`, `evil_portal`, `ghost_esp`, `flipper_blackhat`, `wifi_marauder_companion`, `mayhem_marauder` |
+| Attaques BLE et 2,4 GHz | `ble_spam`, `nrf24mousejacker`, `nrf24sniff`, `nrf24scan` |
+| Attaques Sub-GHz | `subghz_bruteforcer`, `proto_pirate`, `meal_pager`, `chief_cooker`, `rolling_flaws` |
+| Force brute, relais, clés | `ulc_brute`, `ulc_relay`, `ulcfkey`, `mifare_fuzzer`, `multi_fuzzer`, `combo_cracker`, `sentry_safe`, `em4100_generator` |
+| Clonage de badges et d'accès | `saflip`, `seos`, `seader`, `picopass`, `magspoof`, `weebo`, `ami_tool` |
+| Émission radio impossible à contrôler | `fm_transmitter`, `hc11_modem`, `nrf24batch`, `uhf_rfid`, `simultaneous_rfid_reader` |
+| Vie privée | `wardriver`, `pocsag_pager`, `mayhem_nannycam` |
+| Usage non confirmé | `lidar_emulator` |
+
+**Fonctions retirées :**
+- déblocages Bypass et Extend, multiplicateur de compteur (les fonctions restent exportées, sans effet, pour que les FAP se chargent)
+- `Signal Settings`, `Counter Incr.`, `Repeater`, et l'ajout manuel de protocoles dynamiques
+- MAC et VID/PID personnalisés de Bad-Keyboard (le changement de nom reste)
+- binaires Marauder et Wardriver de l'ESP Flasher (le flash manuel reste)
+- app de débogage `subghz_test`, qui maintenait la puce en émission
+- workflows GitHub de Momentum, qui dépendent de son infrastructure et de ses secrets
+
+**Conservés à ta demande :** MFKey et NFC Magic, à réserver à tes propres cartes.
+
+**Retiré car incompatible :** `cli_bridge` utilise des en-têtes internes (`cli/cli_i.h`) qui n'existent plus dans l'API actuelle.
+
+**Réactivé :** `mtp` (transfert USB). Son manifeste portait un identifiant commençant par un point, ce qui l'empêchait de compiler et indique probablement que Momentum-Apps l'avait désactivée. Elle compile avec une copie locale de son icône, mais n'a jamais été lancée sur un appareil.
+
+## Ce qui n'a pas été repris
+
+- **Fusion complète d'Unleashed :** elle produisait 296 conflits. Seuls des commits choisis ont été repris.
+- **Commits d'Unleashed en conflit avec le code de Momentum, à reprendre à la main :**
+  - `014eeb2f8` filtre des doublons en lecture Sub-GHz
+  - `7db0c26d0` arrêt de l'attaque par dictionnaire une fois la carte lue
+  - `f587620ec` second écran du menu rapide
+  - `baa079f5f` et `66435ce29` animation de chargement des apps
+  - `49238e1bd` et `65d271d75` écriture EM4100 sur ID8268 et Hitag S
+- **Déjà présents par l'officiel :** `38ba133f3` et `4e8b746fd`.
+- **Scènes NFC en plugins (Unleashed) :** pas tenté, à cause du risque de conflit.
+- **RogueMaster :**
+  - le passeport multi-pages, car il embarque environ 150 images dont des personnages protégés
+  - le Game Mode, pas porté dans cette version
+  - les parseurs `andalucia.c` et `trea.c`, car ils dérivent des clés de cartes de transport de tiers, hors du périmètre
+
+## Écarts par rapport au plan initial
+
+- **`TX Power` reste :** ce réglage ne peut que baisser la puissance par rapport à l'origine.
+- **Retraits en plus :** `Repeater`, `Signal Settings`, `em4100_generator`, `rolling_flaws`, les binaires de l'ESP Flasher et `subghz_test`.
+- **Budget :** la limite légale moins 0,5 s, pour couvrir le temps d'arrêt.
+- **Texte de référence :** la décision (UE) 2025/105 a remplacé l'annexe visée au départ. Les valeurs des deux bandes utilisées n'ont pas changé.
+- **Signaux hors bande :** un fichier sauvegardé hors des bandes UE s'ouvre, seul l'envoi est refusé.
+- **Passeport :** une page d'origine (budget radio, version) remplace celui de RogueMaster.
+- **Usurpation :** la scène Spoof de Momentum n'avait pas d'écran MAC ou numéro de série à retirer.
+
+## Crédits
+
+Le travail de fond revient à [Flipper Devices](https://github.com/flipperdevices/flipperzero-firmware), à [Next-Flip et aux contributeurs de Momentum](https://github.com/Next-Flip/Momentum-Firmware), à [DarkFlippers et aux contributeurs d'Unleashed](https://github.com/DarkFlippers/unleashed-firmware), à [RogueMaster](https://github.com/RogueMaster/flipperzero-firmware-wPlugins), et aux auteurs de chaque app, cités dans son dossier. L'historique git garde leur attribution. Le README d'origine est conservé dans [`documentation/ReadMe_Momentum.md`](documentation/ReadMe_Momentum.md).
+
+## Maintenance
+
+Momentum n'a plus de commit depuis août 2026. Chaque mise à jour de l'officiel ou d'Unleashed se fusionne à la main, depuis les remotes `ofw` et `unleashed`.
+
+Compile ensuite avec `fap_dist` : NFC, RFID et Sub-GHz sont des FAP, donc `fw_dist` ne les compile pas.
+
+```bash
+./fbt fap_dist
+```
+
+Ces deux commandes signalent ensuite ce qu'une fusion aurait pu rétablir :
+
+```bash
+bash scripts/sillage_host_tests.sh
+```
+
+```bash
+python3 scripts/sillage_audit.py
+```
+
+Si le dépôt devient public, relis d'abord le point sur le marquage CE dans `documentation/CONFORMITE_UE.md` et tes obligations GPL : il faut fournir le code source correspondant à tout binaire distribué.

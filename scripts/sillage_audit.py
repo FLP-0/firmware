@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Check that the Sillage radio lock and app selection are still in place.
+
+Run from anywhere: python3 scripts/sillage_audit.py
+Static checks only, to catch what a merge from upstream could bring back. Exits with 1
+when a check fails. The behaviour itself is covered by scripts/sillage_host_tests.sh
+and by the Sub-GHz unit tests on the device.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+REMOVED_APPS = """
+esp8266_deauth wifi_deauther evil_portal ghost_esp flipper_blackhat wifi_marauder_companion
+mayhem_marauder ble_spam nrf24mousejacker nrf24sniff nrf24scan subghz_bruteforcer proto_pirate
+meal_pager chief_cooker ulc_brute ulc_relay ulcfkey mifare_fuzzer multi_fuzzer combo_cracker
+sentry_safe em4100_generator saflip seos seader picopass magspoof weebo ami_tool fm_transmitter
+hc11_modem nrf24batch uhf_rfid simultaneous_rfid_reader wardriver pocsag_pager mayhem_nannycam
+lidar_emulator rolling_flaws
+""".split()
+
+# Text that only exists when an unlock or a spoofing screen is back
+REMOVED_STRINGS = [
+    "use_ext_range_at_own_risk",
+    "ignore_default_tx_region",
+    "extend_range.txt",
+    "subghz_load_extended_settings",
+    "SubGHz Bypass Region Lock",
+    "SubGHz Extend Freq Bands",
+    '"Counter Incr."',
+    '"Signal Settings"',
+    '"Set MAC Address"',
+    '"Randomize MAC Address"',
+    '"Set VID and PID"',
+    '"Randomize VID and PID"',
+]
+
+# Where the radio chip may be switched to transmit at all
+TX_SWITCH_ALLOWED = {
+    "lib/drivers/cc1101.c",
+    "lib/drivers/cc1101.h",
+    "targets/f7/furi_hal/furi_hal_subghz.c",
+    "applications/drivers/subghz/cc1101_ext/cc1101_ext.c",
+}
+
+SOURCE_SUFFIXES = {".c", ".h", ".cpp", ".hpp", ".fam"}
+
+failures = []
+
+
+def check(name, condition, detail=""):
+    print(f"{'ok  ' if condition else 'FAIL'} {name}" + (f": {detail}" if detail and not condition else ""))
+    if not condition:
+        failures.append(name)
+
+
+def read(path):
+    path = ROOT / path
+    return path.read_text(encoding="utf-8", errors="ignore") if path.is_file() else ""
+
+
+def function_body(text, name):
+    match = re.search(r"^[\w \*]*\b" + re.escape(name) + r"\([^;{]*\)\s*\{", text, re.M)
+    if not match:
+        return None
+    depth, position = 1, match.end()
+    while depth and position < len(text):
+        depth += {"{": 1, "}": -1}.get(text[position], 0)
+        position += 1
+    return text[match.end() : position - 1]
+
+
+def source_files():
+    for folder in ("applications", "lib", "targets", "furi"):
+        for path in (ROOT / folder).rglob("*"):
+            if path.suffix in SOURCE_SUFFIXES and path.is_file():
+                yield path
+
+
+def check_apps():
+    external = ROOT / "applications/external"
+    present = [app for app in REMOVED_APPS if (external / app).exists()]
+    check("removed apps are absent", not present, ", ".join(present))
+
+    manifests = "\n".join(path.read_text(errors="ignore") for path in external.rglob("application.fam"))
+    appids = set(re.findall(r'appid="([^"]+)"', manifests))
+    check("removed appids are absent", not appids & set(REMOVED_APPS), ", ".join(appids & set(REMOVED_APPS)))
+
+    check("apps are not a submodule", "applications/external" not in read(".gitmodules"))
+    assets = external / "esp_flasher/resources/apps_data/esp_flasher/assets"
+    check("ESP Flasher has no Marauder", not (assets / "marauder").exists())
+    check("ESP Flasher has no Wardriver", not (assets / "wardriver").exists())
+    check("debug carrier app is absent", not (ROOT / "applications/debug/subghz_test").exists())
+
+
+def check_hal():
+    hal = read("targets/f7/furi_hal/furi_hal_subghz.c")
+
+    for setter in ("extended_range", "bypass_region"):
+        body = function_body(hal, f"furi_hal_subghz_set_{setter}") or ""
+        check(f"set_{setter} has no effect", body.strip() == "UNUSED(enabled);", body.strip())
+        body = function_body(hal, f"furi_hal_subghz_get_{setter}") or ""
+        check(f"get_{setter} stays false", body.strip() == "return false;", body.strip())
+    body = function_body(hal, "furi_hal_subghz_set_rolling_counter_mult") or ""
+    check("counter step has no effect", body.strip() == "UNUSED(mult);", body.strip())
+    body = function_body(hal, "furi_hal_subghz_get_rolling_counter_mult") or ""
+    check("counter step stays 1", body.strip() == "return 1;", body.strip())
+
+    switches = len(re.findall(r"\bcc1101_switch_to_tx\(", hal))
+    check("internal radio has one TX switch", switches == 1, str(switches))
+    body = function_body(hal, "furi_hal_subghz_tx") or ""
+    gate, switch = body.find("furi_hal_subghz_policy_tx_open()"), body.find("cc1101_switch_to_tx(")
+    check("TX switch is behind the gate", 0 <= gate < switch, body.strip()[:80])
+
+    body = function_body(hal, "furi_hal_subghz_start_async_tx") or ""
+    gate, allocation = body.find("furi_hal_subghz_policy_tx_open()"), body.find("malloc(")
+    check("async TX is refused before allocating", 0 <= gate < allocation)
+    check("async TX reads its allowance", "furi_hal_subghz_policy_get_tx_allowance_us()" in body)
+
+    body = function_body(hal, "furi_hal_subghz_async_tx_refill") or ""
+    check("async TX is cut at the budget", "allowance_us" in body)
+
+    for name in ("idle", "rx", "sleep", "shutdown", "reset"):
+        body = function_body(hal, f"furi_hal_subghz_{name}") or ""
+        check(f"{name} ends the airtime count", "furi_hal_subghz_policy_tx_close()" in body)
+
+    body = function_body(hal, "furi_hal_subghz_load_patable") or ""
+    check("PA table is checked", "rf_policy_patable_sanitize" in body)
+    pa_writes = len(re.findall(r"\bcc1101_set_pa_table\(", hal))
+    check("PA table has one write path", pa_writes == 1, str(pa_writes))
+    for name in ("furi_hal_subghz_load_custom_preset", "furi_hal_subghz_load_registers"):
+        body = function_body(hal, name) or ""
+        check(f"{name} filters the PA table", "furi_hal_subghz_write_preset_reg" in body and "cc1101_write_reg" not in body)
+
+    gated = []
+    for path in source_files():
+        if re.search(r"\bcc1101_switch_to_tx\(", path.read_text(errors="ignore")):
+            gated.append(path.relative_to(ROOT).as_posix())
+    extra = sorted(set(gated) - TX_SWITCH_ALLOWED)
+    check("no other code switches the chip to TX", not extra, ", ".join(extra))
+
+
+def check_external_radio():
+    driver = read("applications/drivers/subghz/cc1101_ext/cc1101_ext.c")
+    check("external radio never opens TX", not re.search(r"regulation\s*=\s*SubGhzDeviceCC1101ExtRegulationTxRx", driver))
+    body = function_body(driver, "subghz_device_cc1101_ext_check_tx") or ""
+    check("external radio reports receive only", "SubGhzTxBlockedExternal" in body and "SubGhzTxAllowed" not in body)
+
+
+def check_region():
+    region = read("targets/f7/furi_hal/furi_hal_region.c")
+    policy = read("lib/subghz/rf_policy/rf_policy.c")
+    body = function_body(region, "furi_hal_region_get") or ""
+    check("region is always EU", body.strip() == "return &furi_hal_region_eu;", body.strip())
+    body = function_body(region, "furi_hal_region_set") or ""
+    check("region cannot be set", body.strip() == "UNUSED(region);", body.strip())
+
+    region_bands = re.findall(r"\.start = (\d+),\s*\.end = (\d+),", region)
+    policy_bands = re.findall(r"\.start_hz = (\d+), \.end_hz = (\d+),", policy)
+    check("region table and policy agree", region_bands == policy_bands, f"{region_bands} {policy_bands}")
+    check(
+        "duty limits match the decision",
+        re.findall(r"\.duty_permille = (\d+),", policy) == ["100", "10"],
+    )
+
+
+def check_rolling_codes():
+    transmitter = read("lib/subghz/transmitter.c")
+    for name in ("subghz_transmitter_deserialize", "subghz_transmitter_yield"):
+        body = function_body(transmitter, name) or ""
+        check(f"{name} refuses rolling codes", "SubGhzProtocolTypeDynamic" in body)
+
+    wrong = []
+    for path in (ROOT / "lib/subghz/protocols").glob("*.c"):
+        text = path.read_text(errors="ignore")
+        if "rolling_counter_mult" in text and not re.search(r"\.type\s*=\s*SubGhzProtocolTypeDynamic", text):
+            wrong.append(path.name)
+    check("counter protocols are all marked dynamic", not wrong, ", ".join(wrong))
+
+    scene = read("applications/main/subghz/scenes/subghz_scene_receiver.c")
+    check("repeater is forced off", "subghz->repeater = SubGhzRepeaterStateOff;" in scene)
+    # The settings file keeps its "Repeater" key so old files still load, the menu is gone
+    scenes = "\n".join(path.read_text(errors="ignore") for path in (ROOT / "applications/main/subghz/scenes").glob("*.c"))
+    check("repeater has no menu item", '"Repeater"' not in scenes)
+    scene = read("applications/main/subghz/scenes/subghz_scene_set_type.c")
+    check("Add Manually lists static protocols only", "gen_info.type != GenData" in scene)
+    cli = read("applications/main/subghz/subghz_cli.c")
+    check("CLI carrier stops at the budget", "furi_hal_subghz_tx_is_within_budget()" in cli)
+
+
+def check_strings():
+    found = []
+    for path in source_files():
+        if "applications/external" in path.as_posix():
+            continue
+        text = path.read_text(errors="ignore")
+        found += [f"{path.relative_to(ROOT)}: {item}" for item in REMOVED_STRINGS if item in text]
+    check("no unlock or spoofing screen is back", not found, "; ".join(found))
+
+    bad_usb = read("applications/main/bad_usb/helpers/ducky_script.c")
+    body = function_body(bad_usb, "ducky_set_ble_id") or ""
+    check("scripts cannot set the BLE address", "->mac[" not in body)
+
+
+def check_identity():
+    check("firmware origin is Sillage", 'FIRMWARE_ORIGIN = "Sillage"' in read("fbt_options.py"))
+    check("apps keep the Momentum APIs", '"FW_ORIGIN_Momentum"' in read("firmware.scons"))
+    check("upstream license is kept", (ROOT / "LICENSE").is_file())
+    check("upstream AGENTS.md is kept", (ROOT / "AGENTS.md").is_file())
+    check("modification notice exists", "GPL-3.0" in read("SILLAGE.md"))
+    check("legal notice is on the device", "about_screen_sillage" in read("applications/settings/about/about.c"))
+
+
+def main():
+    for section in (
+        check_apps,
+        check_hal,
+        check_external_radio,
+        check_region,
+        check_rolling_codes,
+        check_strings,
+        check_identity,
+    ):
+        section()
+    print(f"\n{len(failures)} failed" if failures else "\nAll checks passed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

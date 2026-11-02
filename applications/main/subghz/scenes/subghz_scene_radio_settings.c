@@ -134,6 +134,16 @@ static void subghz_scene_receiver_config_set_protocol_file_names(VariableItem* i
     subghz_last_settings_save(subghz->last_settings);
 }
 
+static void subghz_scene_radio_settings_set_tx_journal(VariableItem* item) {
+    SubGhz* subghz = variable_item_get_context(item);
+    uint8_t index = variable_item_get_current_value_index(item);
+
+    variable_item_set_current_value_text(item, on_off_text[index]);
+
+    subghz->last_settings->tx_journal = (index == 1);
+    subghz_last_settings_save(subghz->last_settings);
+}
+
 void subghz_scene_radio_settings_on_enter(void* context) {
     SubGhz* subghz = context;
 
@@ -188,6 +198,16 @@ void subghz_scene_radio_settings_on_enter(void* context) {
         subghz_scene_receiver_config_set_protocol_file_names,
         subghz);
     value_index = subghz->last_settings->protocol_file_names;
+    variable_item_set_current_value_index(item, value_index);
+    variable_item_set_current_value_text(item, on_off_text[value_index]);
+
+    item = variable_item_list_add(
+        variable_item_list,
+        "TX Journal",
+        ON_OFF_COUNT,
+        subghz_scene_radio_settings_set_tx_journal,
+        subghz);
+    value_index = subghz->last_settings->tx_journal;
     variable_item_set_current_value_index(item, value_index);
     variable_item_set_current_value_text(item, on_off_text[value_index]);
 

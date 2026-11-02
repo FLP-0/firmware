@@ -12,6 +12,7 @@
 typedef struct SubGhzTxRx SubGhzTxRx;
 
 typedef void (*SubGhzTxRxNeedSaveCallback)(void* context);
+typedef void (*SubGhzTxRxTxEndCallback)(void* context, uint32_t frequency, uint32_t duration_ms);
 
 typedef enum {
     SubGhzTxRxStartTxStateOk,
@@ -256,6 +257,18 @@ SubGhzProtocolDecoderBase* subghz_txrx_get_decoder(SubGhzTxRx* instance);
 void subghz_txrx_set_need_save_callback(
     SubGhzTxRx* instance,
     SubGhzTxRxNeedSaveCallback callback,
+    void* context);
+
+/**
+ * Set callback for the end of a transmission
+ * 
+ * @param instance Pointer to a SubGhzTxRx
+ * @param callback Callback with the frequency and the time the radio was in TX
+ * @param context Context for callback
+ */
+void subghz_txrx_set_tx_end_callback(
+    SubGhzTxRx* instance,
+    SubGhzTxRxTxEndCallback callback,
     void* context);
 
 /**

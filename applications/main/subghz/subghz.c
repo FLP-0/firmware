@@ -263,6 +263,7 @@ SubGhz* subghz_alloc(bool alloc_for_tx_only) {
     subghz_txrx_receiver_set_filter(subghz->txrx, subghz->filter);
     subghz_txrx_receiver_set_ignore_filter(subghz->txrx, subghz->ignore_filter);
     subghz_txrx_set_need_save_callback(subghz->txrx, subghz_save_to_file, subghz);
+    subghz_txrx_set_tx_end_callback(subghz->txrx, subghz_tx_end_callback, subghz);
 
     if(!alloc_for_tx_only) {
         if(!float_is_equal(subghz->last_settings->rssi, 0)) {

@@ -4,8 +4,8 @@
  *
  * Decides whether the Sub-GHz radio may transmit, from the frequency the chip
  * is really tuned to and the airtime already used in the last hour.
- * Limits come from Commission Implementing Decision (EU) 2022/180, which amends
- * Decision 2006/771/EC: bands 44b and 48 of the annex.
+ * Limits come from the annex of Decision 2006/771/EC as replaced by Commission
+ * Implementing Decision (EU) 2025/105: bands 44b and 48.
  *
  * This file has no dependency on the firmware, so it also builds natively for
  * the host tests in lib/subghz/rf_policy/tests.
@@ -92,7 +92,11 @@ uint32_t rf_policy_wait_ms(RfPolicy* policy, const RfPolicyBand* band, uint32_t 
 RfPolicyVerdict rf_policy_check(RfPolicy* policy, uint32_t frequency_hz, uint32_t now_ms);
 
 /** Record airtime in the band holding a frequency */
-void rf_policy_charge(RfPolicy* policy, uint32_t frequency_hz, uint32_t duration_ms, uint32_t now_ms);
+void rf_policy_charge(
+    RfPolicy* policy,
+    uint32_t frequency_hz,
+    uint32_t duration_ms,
+    uint32_t now_ms);
 
 /** Check that a value is on the list of permitted PA table settings */
 bool rf_policy_pa_value_is_allowed(uint8_t value);

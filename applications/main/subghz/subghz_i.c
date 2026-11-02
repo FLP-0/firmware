@@ -1,5 +1,6 @@
 #include "subghz_i.h"
 
+#include "helpers/subghz_tx_journal.h"
 #include "assets_icons.h"
 #include "subghz/types.h"
 #include <furi.h>
@@ -21,6 +22,31 @@ void subghz_blink_stop(SubGhz* subghz) {
     notification_message(subghz->notifications, &sequence_blink_stop);
 }
 
+static const char* subghz_tx_refusal_text(SubGhzTx refusal) {
+    switch(refusal) {
+    case SubGhzTxBlockedBudget:
+        return "refused: airtime budget used up";
+    case SubGhzTxBlockedExternal:
+        return "refused: external module";
+    case SubGhzTxBlockedDynamic:
+        return "refused: rolling code";
+    case SubGhzTxUnsupported:
+        return "refused: frequency not supported";
+    default:
+        return "refused: outside the EU bands";
+    }
+}
+
+void subghz_tx_end_callback(void* context, uint32_t frequency, uint32_t duration_ms) {
+    SubGhz* subghz = context;
+    if(subghz->last_settings->tx_journal) {
+        subghz_tx_journal_add(
+            frequency,
+            duration_ms,
+            furi_hal_subghz_policy_get_wait_ms(frequency) ? "sent, budget used up" : "sent");
+    }
+}
+
 bool subghz_tx_start(SubGhz* subghz, FlipperFormat* flipper_format) {
     switch(subghz_txrx_tx_start(subghz->txrx, flipper_format)) {
     case SubGhzTxRxStartTxStateErrorParserOthers:
@@ -33,9 +59,18 @@ bool subghz_tx_start(SubGhz* subghz, FlipperFormat* flipper_format) {
         // The chip may be tuned elsewhere than the signal says, what it refuses still stands
         if(can_tx == SubGhzTxAllowed) can_tx = SubGhzTxBlockedRegion;
         furi_hal_subghz_policy_set_last_refusal(can_tx, frequency);
+        if(subghz->last_settings->tx_journal) {
+            subghz_tx_journal_add(frequency, 0, subghz_tx_refusal_text(can_tx));
+        }
         subghz_dialog_message_freq_error(subghz, can_tx);
         break;
     case SubGhzTxRxStartTxStateErrorDynamic:
+        if(subghz->last_settings->tx_journal) {
+            subghz_tx_journal_add(
+                subghz_txrx_get_preset(subghz->txrx).frequency,
+                0,
+                subghz_tx_refusal_text(SubGhzTxBlockedDynamic));
+        }
         subghz_dialog_message_freq_error(subghz, SubGhzTxBlockedDynamic);
         break;
 
@@ -57,7 +92,9 @@ void subghz_dialog_message_freq_error(SubGhz* subghz, SubGhzTx can_tx) {
         uint32_t frequency = subghz_txrx_get_preset(subghz->txrx).frequency;
         uint32_t wait_min = (furi_hal_subghz_policy_get_wait_ms(frequency) + 59999) / 60000;
         furi_string_printf(
-            message_text, "Hourly airtime of\nthis band used up.\nTry again in\n%lu min", wait_min);
+            message_text,
+            "Hourly airtime of\nthis band used up.\nTry again in\n%lu min",
+            wait_min);
         break;
     }
     case SubGhzTxBlockedExternal:

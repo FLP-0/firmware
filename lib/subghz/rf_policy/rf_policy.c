@@ -8,7 +8,7 @@
 // PA value used in place of one that is not on the permitted list: 0 dBm
 #define RF_POLICY_PA_FALLBACK 0x50U
 
-// Implementing Decision (EU) 2022/180, annex, bands 44b and 48. Both bands also limit
+// Implementing Decision (EU) 2025/105, annex, bands 44b and 48. Both bands also limit
 // e.r.p. to 10 mW and 25 mW. The firmware cannot measure e.r.p., so it only keeps the PA
 // values of the stock presets, whose radiated power depends on the board and its antenna.
 // The 868 MHz edges stay inside 868-868.6 MHz, as in the stock EU region table.
@@ -21,8 +21,22 @@ static const RfPolicyBand rf_policy_bands[RF_POLICY_BAND_COUNT] = {
 // down to -30 dBm. None of them goes above what the stock presets use.
 static const uint8_t rf_policy_pa_values[] = {
     0x00, // Off, needed for the low level of OOK
-    0xC0, 0xC5, 0xCD, 0x86, 0x50, 0x37, 0x26, 0x1D, 0x17, 0x03, // OOK table
-    0xC8, 0x84, 0x60, 0x34, 0x0E, 0x12, // FSK table, adds to the values above
+    0xC0,
+    0xC5,
+    0xCD,
+    0x86,
+    0x50,
+    0x37,
+    0x26,
+    0x1D,
+    0x17,
+    0x03, // OOK table
+    0xC8,
+    0x84,
+    0x60,
+    0x34,
+    0x0E,
+    0x12, // FSK table, adds to the values above
 };
 
 static size_t rf_policy_band_index(const RfPolicyBand* band) {

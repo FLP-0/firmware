@@ -1,4 +1,5 @@
 #include <furi.h>
+#include <furi_hal_subghz.h>
 #include <furi_hal_version.h>
 
 #include <gui/gui.h>
@@ -14,6 +15,7 @@ typedef struct {
     DolphinStats* stats;
     ViewPort* view_port;
     bool progress_total;
+    bool radio_page;
 } PassportContext;
 
 static void input_callback(InputEvent* input, void* _ctx) {
@@ -24,14 +26,55 @@ static void input_callback(InputEvent* input, void* _ctx) {
         view_port_update(ctx->view_port);
     }
 
+    if((input->type == InputTypeShort) &&
+       ((input->key == InputKeyLeft) || (input->key == InputKeyRight))) {
+        ctx->radio_page = !ctx->radio_page;
+        view_port_update(ctx->view_port);
+    }
+
     if((input->type == InputTypeShort) && (input->key == InputKeyBack)) {
         furi_semaphore_release(ctx->semaphore);
+    }
+}
+
+static void render_radio_page(Canvas* canvas) {
+    const Version* version = furi_hal_version_get_firmware_version();
+    char line[32];
+
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str(canvas, 2, 10, version_get_firmware_origin(version));
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str(canvas, 2, 21, version_get_version(version));
+    canvas_draw_str(canvas, 2, 32, "Radio budget, EU, 1 h:");
+
+    FuriHalSubGhzBandStatus band;
+    uint8_t y = 43;
+    for(size_t i = 0; furi_hal_subghz_policy_get_band(i, &band); i++) {
+        if(band.wait_ms) {
+            snprintf(
+                line, sizeof(line), "%s: wait %lu min", band.name, (band.wait_ms + 59999) / 60000);
+        } else {
+            snprintf(
+                line,
+                sizeof(line),
+                "%s: %lu/%lu s",
+                band.name,
+                band.remaining_ms / 1000,
+                band.budget_ms / 1000);
+        }
+        canvas_draw_str(canvas, 2, y, line);
+        y += 11;
     }
 }
 
 static void render_callback(Canvas* canvas, void* _ctx) {
     PassportContext* ctx = _ctx;
     DolphinStats* stats = ctx->stats;
+
+    if(ctx->radio_page) {
+        render_radio_page(canvas);
+        return;
+    }
 
     char level_str[12];
     char xp_str[12];
@@ -108,6 +151,7 @@ int32_t passport_app(void* p) {
     ctx->view_port = view_port;
     ctx->semaphore = semaphore;
     ctx->progress_total = false;
+    ctx->radio_page = false;
     furi_record_close(RECORD_DOLPHIN);
     view_port_draw_callback_set(view_port, render_callback, ctx);
     view_port_input_callback_set(view_port, input_callback, ctx);

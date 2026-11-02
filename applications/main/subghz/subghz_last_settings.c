@@ -12,6 +12,7 @@
 #define SUBGHZ_LAST_SETTING_FIELD_FREQUENCY_ANALYZER_FEEDBACK_LEVEL "FeedbackLevel"
 #define SUBGHZ_LAST_SETTING_FIELD_FREQUENCY_ANALYZER_TRIGGER        "FATrigger"
 #define SUBGHZ_LAST_SETTING_FIELD_PROTOCOL_FILE_NAMES               "ProtocolNames"
+#define SUBGHZ_LAST_SETTING_FIELD_TX_JOURNAL                        "TxJournal"
 #define SUBGHZ_LAST_SETTING_FIELD_HOPPING_ENABLE                    "Hopping"
 #define SUBGHZ_LAST_SETTING_FIELD_IGNORE_FILTER                     "IgnoreFilter"
 #define SUBGHZ_LAST_SETTING_FIELD_FILTER                            "Filter"
@@ -92,6 +93,10 @@ void subghz_last_settings_load(SubGhzLastSettings* instance, size_t preset_count
                    SUBGHZ_LAST_SETTING_FIELD_PROTOCOL_FILE_NAMES,
                    &instance->protocol_file_names,
                    1)) {
+                flipper_format_rewind(fff_data_file);
+            }
+            if(!flipper_format_read_bool(
+                   fff_data_file, SUBGHZ_LAST_SETTING_FIELD_TX_JOURNAL, &instance->tx_journal, 1)) {
                 flipper_format_rewind(fff_data_file);
             }
             if(!flipper_format_read_bool(
@@ -235,6 +240,10 @@ bool subghz_last_settings_save(SubGhzLastSettings* instance) {
                SUBGHZ_LAST_SETTING_FIELD_PROTOCOL_FILE_NAMES,
                &instance->protocol_file_names,
                1)) {
+            break;
+        }
+        if(!flipper_format_write_bool(
+               file, SUBGHZ_LAST_SETTING_FIELD_TX_JOURNAL, &instance->tx_journal, 1)) {
             break;
         }
         if(!flipper_format_write_bool(

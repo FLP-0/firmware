@@ -360,6 +360,7 @@ SubGhzTxRxStartTxState subghz_txrx_tx_start(SubGhzTxRx* instance, FlipperFormat*
 
                 if(ret == SubGhzTxRxStartTxStateOk) {
                     //Start TX
+                    instance->tx_start_ms = furi_get_tick();
                     subghz_devices_start_async_tx(
                         instance->radio_device, subghz_transmitter_yield, instance->transmitter);
                 }
@@ -402,6 +403,15 @@ void subghz_txrx_set_need_save_callback(
     instance->need_save_context = context;
 }
 
+void subghz_txrx_set_tx_end_callback(
+    SubGhzTxRx* instance,
+    SubGhzTxRxTxEndCallback callback,
+    void* context) {
+    furi_assert(instance);
+    instance->tx_end_callback = callback;
+    instance->tx_end_context = context;
+}
+
 static void subghz_txrx_tx_stop(SubGhzTxRx* instance) {
     furi_assert(instance);
     furi_assert(instance->txrx_state == SubGhzTxRxStateTx);
@@ -421,6 +431,13 @@ static void subghz_txrx_tx_stop(SubGhzTxRx* instance) {
     }
     subghz_txrx_idle(instance);
     subghz_txrx_speaker_off(instance);
+
+    if(instance->tx_end_callback) {
+        instance->tx_end_callback(
+            instance->tx_end_context,
+            instance->preset->frequency,
+            furi_get_tick() - instance->tx_start_ms);
+    }
 }
 
 FlipperFormat* subghz_txrx_get_fff_data(SubGhzTxRx* instance) {

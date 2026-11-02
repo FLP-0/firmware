@@ -26,6 +26,9 @@ struct SubGhzTxRx {
 
     SubGhzTxRxNeedSaveCallback need_save_callback;
     void* need_save_context;
+    SubGhzTxRxTxEndCallback tx_end_callback;
+    void* tx_end_context;
+    uint32_t tx_start_ms;
     //True when the last TX transmitted the internal fff_data buffer (i.e. a
     //signal bound to subghz->file_path), as opposed to a history/RX signal.
     //Used to gate the post-TX dynamic save-back so it never writes an

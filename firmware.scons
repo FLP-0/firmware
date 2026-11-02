@@ -121,6 +121,8 @@ lib_targets = env.BuildModules(
 env.Append(
     CPPDEFINES=[
         env.subst("FW_ORIGIN_${FIRMWARE_ORIGIN}"),
+        # Sillage keeps the Momentum APIs, and apps check this to use them
+        "FW_ORIGIN_Momentum",
     ]
 )
 

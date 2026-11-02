@@ -583,8 +583,7 @@ SubGhzTx furi_hal_subghz_check_tx(uint32_t value) {
     FURI_CRITICAL_ENTER();
     const uint32_t now_ms = furi_get_tick();
     furi_hal_subghz_policy_settle(now_ms);
-    const RfPolicyVerdict verdict =
-        rf_policy_check(&furi_hal_subghz_policy.policy, value, now_ms);
+    const RfPolicyVerdict verdict = rf_policy_check(&furi_hal_subghz_policy.policy, value, now_ms);
     FURI_CRITICAL_EXIT();
 
     return furi_hal_subghz_policy_verdict_to_tx(verdict);

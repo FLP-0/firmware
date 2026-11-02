@@ -1,3 +1,5 @@
+> **Sillage :** ce fichier reste l'historique de Momentum et il décrit des fonctions que Sillage a retirées (déblocages radio, envoi de codes tournants, certaines apps). Pour ce qui a changé dans Sillage, voir [`SILLAGE.md`](SILLAGE.md).
+
 ### Added:
 - Apps:
   - Games: Checkers (by @H4W9)

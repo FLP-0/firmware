@@ -1,0 +1,35 @@
+name: Sillage
+
+on:
+  push:
+    branches:
+      - main
+      - "sillage/**"
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Radio policy tests
+        run: sh scripts/sillage_host_tests.sh
+      - name: Static audit
+        run: python3 scripts/sillage_audit.py
+
+  firmware:
+    # The firmware build is long, so it only runs on request
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - name: Build
+        run: ./fbt updater_package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sillage-firmware
+          path: dist/*/*.tgz

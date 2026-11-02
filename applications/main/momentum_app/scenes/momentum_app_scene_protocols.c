@@ -30,7 +30,11 @@ static void momentum_app_scene_protocols_show_radio_budget(MomentumApp* app) {
                 text, "%s: wait %lu min\n", band.name, (band.wait_ms + 59999) / 60000);
         } else {
             furi_string_cat_printf(
-                text, "%s: %lu/%lu s\n", band.name, band.remaining_ms / 1000, band.budget_ms / 1000);
+                text,
+                "%s: %lu/%lu s\n",
+                band.name,
+                band.remaining_ms / 1000,
+                band.budget_ms / 1000);
         }
     }
 
