@@ -92,9 +92,11 @@ static int32_t region_load_file(void* context) {
             pb_region.country_code->bytes,
             MIN(pb_region.country_code->size, sizeof(region->country_code) - 1));
 
+        // Sillage: the European Union table always applies, a region file changes nothing
         furi_hal_region_set(region);
 
-        FURI_LOG_I(TAG, "Dynamic region set: %s", region->country_code);
+        FURI_LOG_I(TAG, "Region file ignored: %s", region->country_code);
+        free(region);
     } while(0);
 
     pb_release(PB_Region_fields, &pb_region);

@@ -209,6 +209,32 @@ static bool subghz_encoder_test(const char* path) {
     return subghz_test_decoder_count ? true : false;
 }
 
+// Sillage: rolling code protocols are receive only, for every path through the transmitter
+static bool subghz_encoder_refused_test(const char* path) {
+    bool refused = false;
+    Storage* storage = furi_record_open(RECORD_STORAGE);
+    FlipperFormat* fff_data_file = flipper_format_file_alloc(storage);
+    FuriString* protocol_name = furi_string_alloc();
+
+    if(flipper_format_file_open_existing(fff_data_file, path) &&
+       flipper_format_read_string(fff_data_file, "Protocol", protocol_name)) {
+        SubGhzTransmitter* transmitter = subghz_transmitter_alloc_init(
+            environment_handler, furi_string_get_cstr(protocol_name));
+        if(transmitter) {
+            refused = subghz_transmitter_deserialize(transmitter, fff_data_file) ==
+                          SubGhzProtocolStatusErrorDynamicTx &&
+                      level_duration_is_reset(subghz_transmitter_yield(transmitter));
+            subghz_transmitter_free(transmitter);
+        }
+    }
+
+    furi_string_free(protocol_name);
+    flipper_format_free(fff_data_file);
+    furi_record_close(RECORD_STORAGE);
+
+    return refused;
+}
+
 MU_TEST(subghz_keystore_test) {
     mu_assert(
         subghz_environment_load_keystore(environment_handler, KEYSTORE_DIR_NAME),
@@ -367,6 +393,82 @@ MU_TEST(subghz_hal_async_tx_test) {
     mu_assert(
         subghz_hal_async_tx_test_run(SubGhzHalAsyncTxTestTypeResetEnd),
         "Test furi_hal_async_tx reset end");
+}
+
+static LevelDuration subghz_policy_endless_yield(void* context) {
+    bool* level = context;
+    *level = !*level;
+    return level_duration_make(*level, 1000);
+}
+
+MU_TEST(subghz_policy_frequency_test) {
+    mu_assert(furi_hal_subghz_check_tx(433920000) == SubGhzTxAllowed, "433.92 MHz refused");
+    mu_assert(furi_hal_subghz_check_tx(868350000) == SubGhzTxAllowed, "868.35 MHz refused");
+    mu_assert(furi_hal_subghz_check_tx(315000000) == SubGhzTxBlockedRegion, "315 MHz allowed");
+    mu_assert(furi_hal_subghz_check_tx(433049999) == SubGhzTxBlockedRegion, "Band edge allowed");
+    mu_assert(furi_hal_subghz_check_tx(868800000) == SubGhzTxBlockedRegion, "868.8 MHz allowed");
+    mu_assert(furi_hal_subghz_check_tx(100000000) == SubGhzTxUnsupported, "100 MHz supported");
+    mu_assert(furi_hal_subghz_is_frequency_valid(315000000), "Reception range was reduced");
+
+    furi_hal_subghz_set_rolling_counter_mult(50);
+    mu_assert(furi_hal_subghz_get_rolling_counter_mult() == 1, "Counter step changed");
+
+    FuriHalRegion* region = malloc(sizeof(FuriHalRegion));
+    strlcpy(region->country_code, "US", sizeof(region->country_code));
+    furi_hal_region_set(region);
+    mu_assert(strcmp(furi_hal_region_get_name(), "EU") == 0, "Region changed");
+    free(region);
+
+    bool level = false;
+    furi_hal_subghz_reset();
+    furi_hal_subghz_load_custom_preset(subghz_device_cc1101_preset_ook_650khz_async_regs);
+    furi_hal_subghz_set_frequency_and_path(315000000);
+    mu_assert(!furi_hal_subghz_tx(), "TX opened at 315 MHz");
+    mu_assert(
+        !furi_hal_subghz_start_async_tx(subghz_policy_endless_yield, &level),
+        "Async TX opened at 315 MHz");
+    uint32_t frequency = 0;
+    mu_assert(
+        furi_hal_subghz_policy_get_last_refusal(&frequency) == SubGhzTxBlockedRegion,
+        "Refusal not recorded");
+    mu_assert(frequency > 314000000 && frequency < 316000000, "Refused frequency not recorded");
+    furi_hal_subghz_sleep();
+}
+
+// Uses up the airtime of the 868 MHz band, at most 36 seconds, with the antenna path isolated.
+// It runs last among the HAL tests and a restart gives the airtime back.
+MU_TEST(subghz_policy_budget_cut_test) {
+    const uint32_t frequency = 868350000;
+    bool level = false;
+    FuriHalSubGhzBandStatus band;
+    mu_assert(furi_hal_subghz_policy_get_band(1, &band), "868 MHz band missing");
+
+    furi_hal_subghz_reset();
+    furi_hal_subghz_load_custom_preset(subghz_device_cc1101_preset_ook_650khz_async_regs);
+    furi_hal_subghz_set_frequency_and_path(frequency);
+    furi_hal_subghz_set_path(FuriHalSubGhzPathIsolate);
+
+    const uint32_t start = furi_get_tick();
+    if(furi_hal_subghz_start_async_tx(subghz_policy_endless_yield, &level)) {
+        while(!furi_hal_subghz_is_async_tx_complete()) {
+            if(furi_get_tick() - start > band.remaining_ms + 2000) {
+                furi_hal_subghz_stop_async_tx();
+                furi_hal_subghz_sleep();
+                mu_fail("Endless signal was not cut at the end of the budget");
+            }
+            furi_delay_ms(100);
+        }
+        furi_hal_subghz_stop_async_tx();
+    }
+
+    mu_assert(furi_hal_subghz_check_tx(frequency) == SubGhzTxBlockedBudget, "Budget still open");
+    mu_assert(
+        !furi_hal_subghz_start_async_tx(subghz_policy_endless_yield, &level),
+        "Async TX opened without budget");
+    mu_assert(!furi_hal_subghz_tx(), "TX opened without budget");
+    mu_assert(furi_hal_subghz_policy_get_wait_ms(frequency) > 0, "No wait reported");
+    mu_assert(furi_hal_subghz_check_tx(433920000) == SubGhzTxAllowed, "Other band affected");
+    furi_hal_subghz_sleep();
 }
 
 //test decoders
@@ -772,7 +874,7 @@ MU_TEST(subghz_encoder_nice_flo_test) {
 
 MU_TEST(subghz_encoder_keeloq_test) {
     mu_assert(
-        subghz_encoder_test(EXT_PATH("unit_tests/subghz/doorhan.sub")),
+        subghz_encoder_refused_test(EXT_PATH("unit_tests/subghz/doorhan.sub")),
         "Test encoder " SUBGHZ_PROTOCOL_KEELOQ_NAME " error\r\n");
 }
 
@@ -802,13 +904,13 @@ MU_TEST(subghz_encoder_holtek_test) {
 
 MU_TEST(subghz_encoder_secplus_v1_test) {
     mu_assert(
-        subghz_encoder_test(EXT_PATH("unit_tests/subghz/security_pls_1_0.sub")),
+        subghz_encoder_refused_test(EXT_PATH("unit_tests/subghz/security_pls_1_0.sub")),
         "Test encoder " SUBGHZ_PROTOCOL_SECPLUS_V1_NAME " error\r\n");
 }
 
 MU_TEST(subghz_encoder_secplus_v2_test) {
     mu_assert(
-        subghz_encoder_test(EXT_PATH("unit_tests/subghz/security_pls_2_0.sub")),
+        subghz_encoder_refused_test(EXT_PATH("unit_tests/subghz/security_pls_2_0.sub")),
         "Test encoder " SUBGHZ_PROTOCOL_SECPLUS_V2_NAME " error\r\n");
 }
 
@@ -838,7 +940,7 @@ MU_TEST(subghz_encoder_doitrand_test) {
 
 MU_TEST(subghz_encoder_phoenix_v2_test) {
     mu_assert(
-        subghz_encoder_test(EXT_PATH("unit_tests/subghz/phoenix_v2.sub")),
+        subghz_encoder_refused_test(EXT_PATH("unit_tests/subghz/phoenix_v2.sub")),
         "Test encoder " SUBGHZ_PROTOCOL_PHOENIX_V2_NAME " error\r\n");
 }
 
@@ -966,6 +1068,8 @@ MU_TEST_SUITE(subghz) {
     MU_RUN_TEST(subghz_keystore_test);
 
     MU_RUN_TEST(subghz_hal_async_tx_test);
+    MU_RUN_TEST(subghz_policy_frequency_test);
+    MU_RUN_TEST(subghz_policy_budget_cut_test);
 
     MU_RUN_TEST(subghz_decoder_came_atomo_test);
     MU_RUN_TEST(subghz_decoder_came_test);

@@ -3,6 +3,8 @@
 #include "protocols/base.h"
 #include "registry.h"
 
+#include <furi_hal_subghz.h>
+
 struct SubGhzTransmitter {
     const SubGhzProtocol* protocol;
     SubGhzProtocolEncoderBase* protocol_instance;
@@ -49,6 +51,11 @@ bool subghz_transmitter_stop(SubGhzTransmitter* instance) {
 SubGhzProtocolStatus
     subghz_transmitter_deserialize(SubGhzTransmitter* instance, FlipperFormat* flipper_format) {
     furi_check(instance);
+    // Sillage: rolling code protocols can be read and saved, but never sent
+    if(instance->protocol->type == SubGhzProtocolTypeDynamic) {
+        furi_hal_subghz_policy_set_last_refusal(SubGhzTxBlockedDynamic, 0);
+        return SubGhzProtocolStatusErrorDynamicTx;
+    }
     SubGhzProtocolStatus ret = SubGhzProtocolStatusError;
     if(instance->protocol && instance->protocol->encoder &&
        instance->protocol->encoder->deserialize) {
@@ -60,5 +67,6 @@ SubGhzProtocolStatus
 
 LevelDuration subghz_transmitter_yield(void* context) {
     SubGhzTransmitter* instance = context;
+    if(instance->protocol->type == SubGhzProtocolTypeDynamic) return level_duration_reset();
     return instance->protocol->encoder->yield(instance->protocol_instance);
 }

@@ -63,6 +63,7 @@ typedef enum {
     SubGhzProtocolStatusErrorProtocolNotFound = (-13), ///< Protocol not found
     SubGhzProtocolStatusErrorParserLatitude = (-14), ///< Missing `Latitude`
     SubGhzProtocolStatusErrorParserLongitude = (-15), ///< Missing `Longitude`
+    SubGhzProtocolStatusErrorDynamicTx = (-16), ///< Rolling code protocols are receive only
     SubGhzProtocolStatusReserved = 0x7FFFFFFF, ///< Prevents enum down-size compiler optimization.
 } SubGhzProtocolStatus;
 

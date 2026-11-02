@@ -183,14 +183,63 @@ SubGhzTx furi_hal_subghz_check_tx(uint32_t value);
 bool furi_hal_subghz_is_tx_allowed(uint32_t value);
 
 /** Get the current rolling protocols counter ++/-- value
- * @return    int32_t current value
+ * @return    int32_t always 1 in Sillage
  */
 int32_t furi_hal_subghz_get_rolling_counter_mult(void);
 
-/** Set the current rolling protocols counter ++/-- value
- * @param      mult int32_t = -1, -10, -50, 0, 1, 10, 50 
+/** Kept for FAP compatibility, has no effect in Sillage
+ * @param      mult ignored
  */
 void furi_hal_subghz_set_rolling_counter_mult(int32_t mult);
+
+/** Airtime status of a band the radio may transmit in */
+typedef struct {
+    uint32_t start_hz;
+    uint32_t end_hz;
+    uint32_t budget_ms; /**< Airtime allowed over one hour */
+    uint32_t remaining_ms; /**< Airtime left over the last hour */
+    uint32_t wait_ms; /**< Time before the band has airtime again, 0 if it has some */
+    const char* name;
+} FuriHalSubGhzBandStatus;
+
+/** Get the airtime status of a band
+ *
+ * @param      index   band index, from 0
+ * @param[out] status  band status
+ *
+ * @return     false when there is no band at this index
+ */
+bool furi_hal_subghz_policy_get_band(size_t index, FuriHalSubGhzBandStatus* status);
+
+/** Get the time before a frequency has airtime again
+ *
+ * @param      frequency  frequency in Hz
+ *
+ * @return     wait in milliseconds, 0 if it has airtime or is outside the permitted bands
+ */
+uint32_t furi_hal_subghz_policy_get_wait_ms(uint32_t frequency);
+
+/** Get the last refused or interrupted transmission
+ *
+ * @param[out] frequency  frequency in Hz, 0 if not relevant to the refusal
+ *
+ * @return     reason, SubGhzTxAllowed when nothing was refused since startup
+ */
+SubGhzTx furi_hal_subghz_policy_get_last_refusal(uint32_t* frequency);
+
+/** Record a refusal decided outside of this HAL, for the radio budget screen
+ *
+ * @param      refusal    reason
+ * @param      frequency  frequency in Hz, 0 if not relevant to the refusal
+ */
+void furi_hal_subghz_policy_set_last_refusal(SubGhzTx refusal, uint32_t frequency);
+
+/** Check that the open transmission still has airtime. Asynchronous transmissions
+ * are cut by the HAL; code holding the chip in TX by itself must poll this.
+ *
+ * @return     false once the band budget is used up
+ */
+bool furi_hal_subghz_tx_is_within_budget(void);
 
 /** Set frequency
  *

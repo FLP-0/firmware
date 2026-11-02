@@ -29,6 +29,12 @@ extern "C" {
 /** Number of bands the radio may transmit in */
 #define RF_POLICY_BAND_COUNT 2U
 
+/**
+ * Airtime kept out of each budget. The HAL ends a signal when the budget ends, and the chip
+ * then stays in TX until the application stops it: applications poll every 100 to 333 ms.
+ */
+#define RF_POLICY_STOP_MARGIN_MS 500U
+
 /** Size of a CC1101 PA table */
 #define RF_POLICY_PATABLE_SIZE 8U
 
@@ -67,7 +73,7 @@ const RfPolicyBand* rf_policy_band_get(size_t index);
 /** Get the permitted band holding a frequency, or NULL when there is none */
 const RfPolicyBand* rf_policy_band_find(uint32_t frequency_hz);
 
-/** Get the airtime allowed in a band over one window */
+/** Get the airtime allowed in a band over one window: its legal limit, less the stop margin */
 uint32_t rf_policy_band_budget_ms(const RfPolicyBand* band);
 
 /** Get the airtime used in a band over the last window */

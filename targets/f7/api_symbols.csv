@@ -1,5 +1,5 @@
 entry,status,name,type,params
-Version,+,88.3,,
+Version,+,88.4,,
 Header,+,applications/drivers/subghz/cc1101_ext/cc1101_ext_interconnect.h,,
 Header,+,applications/main/archive/helpers/archive_helpers_ext.h,,
 Header,+,applications/services/applications.h,,
@@ -1793,6 +1793,10 @@ Function,+,furi_hal_subghz_is_tx_allowed,_Bool,uint32_t
 Function,+,furi_hal_subghz_load_custom_preset,void,const uint8_t*
 Function,+,furi_hal_subghz_load_patable,void,const uint8_t[8]
 Function,+,furi_hal_subghz_load_registers,void,const uint8_t*
+Function,+,furi_hal_subghz_policy_get_band,_Bool,"size_t, FuriHalSubGhzBandStatus*"
+Function,+,furi_hal_subghz_policy_get_last_refusal,SubGhzTx,uint32_t*
+Function,+,furi_hal_subghz_policy_get_wait_ms,uint32_t,uint32_t
+Function,+,furi_hal_subghz_policy_set_last_refusal,void,"SubGhzTx, uint32_t"
 Function,+,furi_hal_subghz_read_packet,void,"uint8_t*, uint8_t*"
 Function,+,furi_hal_subghz_reset,void,
 Function,+,furi_hal_subghz_rx,void,
@@ -1809,6 +1813,7 @@ Function,+,furi_hal_subghz_start_async_tx,_Bool,"FuriHalSubGhzAsyncTxCallback, v
 Function,+,furi_hal_subghz_stop_async_rx,void,
 Function,+,furi_hal_subghz_stop_async_tx,void,
 Function,+,furi_hal_subghz_tx,_Bool,
+Function,+,furi_hal_subghz_tx_is_within_budget,_Bool,
 Function,+,furi_hal_subghz_write_packet,void,"const uint8_t*, uint8_t"
 Function,+,furi_hal_switch,void,void*
 Function,+,furi_hal_usb_disable,void,

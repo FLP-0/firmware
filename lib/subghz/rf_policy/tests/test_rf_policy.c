@@ -10,6 +10,10 @@
 #define FREQ_433 433920000U
 #define FREQ_868 868350000U
 
+// Legal limits of Decision (EU) 2022/180: 10 % and 1 % of one hour, less the stop margin
+#define BUDGET_433 (360000U - RF_POLICY_STOP_MARGIN_MS)
+#define BUDGET_868 (36000U - RF_POLICY_STOP_MARGIN_MS)
+
 static int failures = 0;
 static int checks = 0;
 
@@ -60,8 +64,8 @@ static void test_budget_values(void) {
     const RfPolicyBand* band_433 = rf_policy_band_find(FREQ_433);
     const RfPolicyBand* band_868 = rf_policy_band_find(FREQ_868);
     // 10 % and 1 % of one hour
-    CHECK(rf_policy_band_budget_ms(band_433) == 360000U);
-    CHECK(rf_policy_band_budget_ms(band_868) == 36000U);
+    CHECK(rf_policy_band_budget_ms(band_433) == BUDGET_433);
+    CHECK(rf_policy_band_budget_ms(band_868) == BUDGET_868);
     CHECK(rf_policy_band_get(0) == band_433);
     CHECK(rf_policy_band_get(1) == band_868);
     CHECK(rf_policy_band_get(2) == NULL);
@@ -72,7 +76,7 @@ static void test_budget_runs_out(void) {
     rf_policy_reset(&policy);
     const RfPolicyBand* band = rf_policy_band_find(FREQ_868);
 
-    rf_policy_charge(&policy, FREQ_868, 35999U, 1000U);
+    rf_policy_charge(&policy, FREQ_868, BUDGET_868 - 1U, 1000U);
     CHECK(rf_policy_remaining_ms(&policy, band, 1000U) == 1U);
     CHECK(rf_policy_check(&policy, FREQ_868, 1000U) == RfPolicyVerdictAllowed);
 
@@ -82,14 +86,14 @@ static void test_budget_runs_out(void) {
 
     // Overuse from a transmission that ran past its allowance stays counted
     rf_policy_charge(&policy, FREQ_868, 500U, 1000U);
-    CHECK(rf_policy_used_ms(&policy, band, 1000U) == 36500U);
+    CHECK(rf_policy_used_ms(&policy, band, 1000U) == BUDGET_868 + 500U);
     CHECK(rf_policy_remaining_ms(&policy, band, 1000U) == 0U);
 }
 
 static void test_bands_are_independent(void) {
     RfPolicy policy;
     rf_policy_reset(&policy);
-    rf_policy_charge(&policy, FREQ_868, 36000U, 0);
+    rf_policy_charge(&policy, FREQ_868, BUDGET_868, 0);
     CHECK(rf_policy_check(&policy, FREQ_868, 0) == RfPolicyVerdictBlockedBudget);
     CHECK(rf_policy_check(&policy, FREQ_433, 0) == RfPolicyVerdictAllowed);
     CHECK(rf_policy_used_ms(&policy, rf_policy_band_find(FREQ_433), 0) == 0U);
@@ -104,7 +108,7 @@ static void test_never_forgets_within_the_hour(void) {
         RfPolicy policy;
         rf_policy_reset(&policy);
         rf_policy_used_ms(&policy, band, 0U);
-        rf_policy_charge(&policy, FREQ_868, 36000U, offsets[i]);
+        rf_policy_charge(&policy, FREQ_868, BUDGET_868, offsets[i]);
 
         for(uint32_t t = offsets[i]; t < offsets[i] + HOUR_MS; t += 7001U) {
             CHECK(rf_policy_check(&policy, FREQ_868, t) == RfPolicyVerdictBlockedBudget);
@@ -120,9 +124,9 @@ static void test_budget_recovers(void) {
     rf_policy_reset(&policy);
     const RfPolicyBand* band = rf_policy_band_find(FREQ_868);
 
-    rf_policy_charge(&policy, FREQ_868, 36000U, 0);
+    rf_policy_charge(&policy, FREQ_868, BUDGET_868, 0);
     CHECK(rf_policy_check(&policy, FREQ_868, HOUR_MS + MINUTE_MS) == RfPolicyVerdictAllowed);
-    CHECK(rf_policy_remaining_ms(&policy, band, HOUR_MS + MINUTE_MS) == 36000U);
+    CHECK(rf_policy_remaining_ms(&policy, band, HOUR_MS + MINUTE_MS) == BUDGET_868);
 }
 
 static void test_budget_recovers_slot_by_slot(void) {
@@ -135,8 +139,8 @@ static void test_budget_recovers_slot_by_slot(void) {
     CHECK(rf_policy_remaining_ms(&policy, band, 30U * MINUTE_MS) == 0U);
 
     // The first half leaves the window, the second half stays counted
-    CHECK(rf_policy_remaining_ms(&policy, band, 61U * MINUTE_MS) == 18000U);
-    CHECK(rf_policy_remaining_ms(&policy, band, 91U * MINUTE_MS) == 36000U);
+    CHECK(rf_policy_remaining_ms(&policy, band, 61U * MINUTE_MS) == BUDGET_868 - 18000U);
+    CHECK(rf_policy_remaining_ms(&policy, band, 91U * MINUTE_MS) == BUDGET_868);
 }
 
 static void test_wait_time(void) {
@@ -146,7 +150,7 @@ static void test_wait_time(void) {
 
     CHECK(rf_policy_wait_ms(&policy, band, 0U) == 0U);
 
-    rf_policy_charge(&policy, FREQ_868, 36000U, 0U);
+    rf_policy_charge(&policy, FREQ_868, BUDGET_868, 0U);
     const uint32_t wait = rf_policy_wait_ms(&policy, band, 10U * MINUTE_MS);
     CHECK(wait == 51U * MINUTE_MS);
 
@@ -175,7 +179,7 @@ static void test_counter_wrap(void) {
 
     const uint32_t before_wrap = UINT32_MAX - 1000U;
     rf_policy_used_ms(&policy, band, before_wrap);
-    rf_policy_charge(&policy, FREQ_868, 36000U, before_wrap);
+    rf_policy_charge(&policy, FREQ_868, BUDGET_868, before_wrap);
 
     // Still blocked right after the millisecond counter wraps around
     CHECK(rf_policy_check(&policy, FREQ_868, 5000U) == RfPolicyVerdictBlockedBudget);
@@ -187,7 +191,7 @@ static void test_long_idle_clears_everything(void) {
     RfPolicy policy;
     rf_policy_reset(&policy);
     const RfPolicyBand* band = rf_policy_band_find(FREQ_433);
-    rf_policy_charge(&policy, FREQ_433, 360000U, 0U);
+    rf_policy_charge(&policy, FREQ_433, BUDGET_433, 0U);
     CHECK(rf_policy_used_ms(&policy, band, 5U * HOUR_MS) == 0U);
 }
 

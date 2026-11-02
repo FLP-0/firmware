@@ -94,8 +94,6 @@ typedef struct {
     SubGhzDeviceCC1101ExtAsyncTx async_tx;
     SubGhzDeviceCC1101ExtAsyncRx async_rx;
     bool amp_and_leds;
-    bool extended_range;
-    bool bypass_region;
 } SubGhzDeviceCC1101Ext;
 
 static SubGhzDeviceCC1101Ext* subghz_device_cc1101_ext = NULL;
@@ -217,17 +215,14 @@ bool subghz_device_cc1101_ext_alloc(SubGhzDeviceConf* conf) {
     furi_assert(subghz_device_cc1101_ext == NULL);
     subghz_device_cc1101_ext = malloc(sizeof(SubGhzDeviceCC1101Ext));
     subghz_device_cc1101_ext->state = SubGhzDeviceCC1101ExtStateInit;
-    subghz_device_cc1101_ext->regulation = SubGhzDeviceCC1101ExtRegulationTxRx;
+    // Sillage: antenna and amplifier are unknown, so radiated power is not guaranteed
+    subghz_device_cc1101_ext->regulation = SubGhzDeviceCC1101ExtRegulationOnlyRx;
     subghz_device_cc1101_ext->async_mirror_pin = NULL;
     subghz_device_cc1101_ext->g0_pin = SUBGHZ_DEVICE_CC1101_EXT_TX_GPIO;
     subghz_device_cc1101_ext->amp_and_leds = false;
-    subghz_device_cc1101_ext->extended_range = false;
-    subghz_device_cc1101_ext->bypass_region = false;
     if(conf) {
         if(conf->ver == SUBGHZ_DEVICE_CC1101_CONFIG_VER) {
             subghz_device_cc1101_ext->amp_and_leds = conf->amp_and_leds;
-            subghz_device_cc1101_ext->extended_range = conf->extended_range;
-            subghz_device_cc1101_ext->bypass_region = conf->bypass_region;
         } else {
             FURI_LOG_E(TAG, "Config version mismatch");
         }
@@ -533,29 +528,8 @@ SubGhzTx subghz_device_cc1101_ext_check_tx(uint32_t value) {
         return SubGhzTxUnsupported;
     }
 
-    // Check against default range, regardless of region restrictions
-    if(!subghz_device_cc1101_ext->extended_range &&
-       !(value >= 299999755 && value <= 350000335) && // was increased from 348 to 350
-       !(value >= 386999938 && value <= 467750000) && // was increased from 464 to 467.75
-       !(value >= 778999847 && value <= 928000000)) {
-        FURI_LOG_I(TAG, "Frequency blocked - outside default range");
-        return SubGhzTxBlockedDefault;
-    }
-
-    // Check against region restrictions, tighter than extended and default
-    if(!subghz_device_cc1101_ext->bypass_region) {
-        if(!furi_hal_region_is_provisioned()) {
-            FURI_LOG_I(TAG, "Frequency blocked - region not provisioned");
-            return SubGhzTxBlockedRegionNotProvisioned;
-        }
-        if(!furi_hal_region_is_frequency_allowed(value)) {
-            FURI_LOG_I(TAG, "Frequency blocked - outside region range");
-            return SubGhzTxBlockedRegion;
-        }
-    }
-
-    // We already checked for extended range, default range, and region range
-    return SubGhzTxAllowed;
+    FURI_LOG_I(TAG, "Transmission blocked - external module is receive only");
+    return SubGhzTxBlockedExternal;
 }
 
 bool subghz_device_cc1101_ext_is_tx_allowed(uint32_t value) {
@@ -563,12 +537,6 @@ bool subghz_device_cc1101_ext_is_tx_allowed(uint32_t value) {
 }
 
 uint32_t subghz_device_cc1101_ext_set_frequency(uint32_t value) {
-    if(subghz_device_cc1101_ext_is_tx_allowed(value)) {
-        subghz_device_cc1101_ext->regulation = SubGhzDeviceCC1101ExtRegulationTxRx;
-    } else {
-        subghz_device_cc1101_ext->regulation = SubGhzDeviceCC1101ExtRegulationOnlyRx;
-    }
-
     furi_hal_spi_acquire(subghz_device_cc1101_ext->spi_bus_handle);
     uint32_t real_frequency =
         cc1101_set_frequency(subghz_device_cc1101_ext->spi_bus_handle, value);
