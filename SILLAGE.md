@@ -36,7 +36,7 @@ L'API du firmware est en version 88.5, contre 87.1 pour Momentum et 88.2 pour l'
   - RPC : plantage sur un statut de chargement non géré
   - RFID : lecture des T5577 contenant plusieurs ID EM4100, lecture des cartes Keri
 - **Unleashed, fonctions :**
-  - NFC : MIFARE Plus SL3 et 2K SL1, MIFARE Ultralight AES, Ultralight C dans Add Manually
+  - NFC : MIFARE Plus SL3 et 2K SL1, MIFARE Ultralight AES, Ultralight C dans Add Manually, affichage du mot de passe et du PACK lus
   - RFID : écriture sur Hitag micro, effacement des T5577, saisie manuelle par code site et numéro, lecture HID
   - iButton : choix des types de blancs à essayer en écriture
 - **RogueMaster :** lecture des bobines Bambu dans NFC (plugin d'U-Zyn Chua, projet flipper-bambu).
@@ -105,6 +105,20 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 - **Signaux hors bande :** un fichier sauvegardé hors des bandes UE s'ouvre, seul l'envoi est refusé.
 - **Passeport :** une page d'origine (budget radio, version) remplace celui de RogueMaster.
 - **Usurpation :** la scène Spoof de Momentum n'avait pas d'écran MAC ou numéro de série à retirer.
+
+## Vérifications de `slg-001`
+
+**Sur le Mac :**
+- **Tests du module radio :** 2143 contrôles, 0 échec, avec les sanitizers ASan et UBSan. 8 bugs injectés exprès : 8 détectés.
+- **Audit statique :** tous les contrôles passent. 17 régressions injectées exprès : toutes détectées, après avoir renforcé le contrôle du CLI qui en laissait passer une.
+- **`./fbt fap_dist` depuis zéro :** 270 apps et 123 plugins compilent, sans symbole non résolu. Le paquet en contient 227 : il laisse de côté les 24 apps de débogage et les 19 exemples.
+- **`./fbt updater_package` :** réussi, 180 Ko de flash libre.
+- **`./fbt lint` :** aucune erreur.
+- **`./fbt FIRMWARE_APP_SET=unit_tests updater_package` :** réussi, 29 suites de tests compilées.
+
+**Pas encore fait :** rien n'a tourné sur un vrai Flipper, ni le firmware, ni les tests unitaires. La puissance rayonnée n'a pas été mesurée.
+
+**Firmware de test :** il ne compilait plus chez Momentum. Le runner a été corrigé, la suite JS est retirée (JS y est devenu une FAP), et quatre tests de décodage que Momentum laisse hors de la suite (Solight TE44, Bresser 3CH v0 et v1, Vauno EN8822C) restent désactivés.
 
 ## Crédits
 
