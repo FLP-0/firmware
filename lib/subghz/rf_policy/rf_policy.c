@@ -1,0 +1,168 @@
+#include "rf_policy.h"
+
+#include <string.h>
+
+#define RF_POLICY_SLOT_MS   60000U
+#define RF_POLICY_WINDOW_MS (RF_POLICY_WINDOW_MINUTES * RF_POLICY_SLOT_MS)
+
+// PA value used in place of one that is not on the permitted list: 0 dBm
+#define RF_POLICY_PA_FALLBACK 0x50U
+
+// Implementing Decision (EU) 2022/180, annex, bands 44b and 48. Both limits also
+// require e.r.p. of at most 10 mW and 25 mW, which the stock PA values respect.
+// The 868 MHz edges stay inside 868-868.6 MHz, as in the stock EU region table.
+static const RfPolicyBand rf_policy_bands[RF_POLICY_BAND_COUNT] = {
+    {.start_hz = 433050000, .end_hz = 434790000, .duty_permille = 100, .name = "433 MHz"},
+    {.start_hz = 868150000, .end_hz = 868550000, .duty_permille = 10, .name = "868 MHz"},
+};
+
+// Values listed for the CC1101 in lib/subghz/devices/cc1101_configs.c, from 12 dBm
+// down to -30 dBm. None of them goes above what the stock presets use.
+static const uint8_t rf_policy_pa_values[] = {
+    0x00, // Off, needed for the low level of OOK
+    0xC0, 0xC5, 0xCD, 0x86, 0x50, 0x37, 0x26, 0x1D, 0x17, 0x03, // OOK table
+    0xC8, 0x84, 0x60, 0x34, 0x0E, 0x12, // FSK table, adds to the values above
+};
+
+static size_t rf_policy_band_index(const RfPolicyBand* band) {
+    return (size_t)(band - rf_policy_bands);
+}
+
+static void rf_policy_advance(RfPolicyBudget* budget, uint32_t now_ms) {
+    if(!budget->started) {
+        budget->cursor_ms = now_ms;
+        budget->started = true;
+        return;
+    }
+
+    // Unsigned difference, stays correct when the millisecond counter wraps
+    const uint32_t slots = (now_ms - budget->cursor_ms) / RF_POLICY_SLOT_MS;
+    if(!slots) return;
+
+    if(slots >= RF_POLICY_SLOT_COUNT) {
+        memset(budget->used_ms, 0, sizeof(budget->used_ms));
+        budget->head = 0;
+    } else {
+        for(uint32_t i = 0; i < slots; i++) {
+            budget->head = (uint8_t)((budget->head + 1U) % RF_POLICY_SLOT_COUNT);
+            budget->used_ms[budget->head] = 0;
+        }
+    }
+    budget->cursor_ms += slots * RF_POLICY_SLOT_MS;
+}
+
+static uint32_t rf_policy_sum(const RfPolicyBudget* budget) {
+    uint32_t sum = 0;
+    for(size_t i = 0; i < RF_POLICY_SLOT_COUNT; i++) {
+        const uint32_t value = budget->used_ms[i];
+        sum = (value > UINT32_MAX - sum) ? UINT32_MAX : sum + value;
+    }
+    return sum;
+}
+
+void rf_policy_reset(RfPolicy* policy) {
+    memset(policy, 0, sizeof(*policy));
+}
+
+const RfPolicyBand* rf_policy_band_get(size_t index) {
+    return (index < RF_POLICY_BAND_COUNT) ? &rf_policy_bands[index] : NULL;
+}
+
+const RfPolicyBand* rf_policy_band_find(uint32_t frequency_hz) {
+    for(size_t i = 0; i < RF_POLICY_BAND_COUNT; i++) {
+        const RfPolicyBand* band = &rf_policy_bands[i];
+        if(frequency_hz >= band->start_hz && frequency_hz <= band->end_hz) return band;
+    }
+    return NULL;
+}
+
+uint32_t rf_policy_band_budget_ms(const RfPolicyBand* band) {
+    return (RF_POLICY_WINDOW_MS / 1000U) * band->duty_permille;
+}
+
+uint32_t rf_policy_used_ms(RfPolicy* policy, const RfPolicyBand* band, uint32_t now_ms) {
+    RfPolicyBudget* budget = &policy->budget[rf_policy_band_index(band)];
+    rf_policy_advance(budget, now_ms);
+    return rf_policy_sum(budget);
+}
+
+uint32_t rf_policy_remaining_ms(RfPolicy* policy, const RfPolicyBand* band, uint32_t now_ms) {
+    const uint32_t used = rf_policy_used_ms(policy, band, now_ms);
+    const uint32_t allowed = rf_policy_band_budget_ms(band);
+    return (used < allowed) ? allowed - used : 0;
+}
+
+uint32_t rf_policy_wait_ms(RfPolicy* policy, const RfPolicyBand* band, uint32_t now_ms) {
+    if(rf_policy_remaining_ms(policy, band, now_ms)) return 0;
+
+    const RfPolicyBudget* budget = &policy->budget[rf_policy_band_index(band)];
+    const uint32_t allowed = rf_policy_band_budget_ms(band);
+    uint32_t used = rf_policy_sum(budget);
+
+    // Walk from the oldest slot until dropping them leaves airtime to spend
+    for(uint32_t age = RF_POLICY_SLOT_COUNT - 1U;; age--) {
+        const size_t index = (budget->head + RF_POLICY_SLOT_COUNT - age) % RF_POLICY_SLOT_COUNT;
+        const uint32_t value = budget->used_ms[index];
+        used = (used > value) ? used - value : 0;
+        if(used < allowed || age == 0) {
+            const uint32_t slots_to_go = RF_POLICY_SLOT_COUNT - age;
+            return slots_to_go * RF_POLICY_SLOT_MS - (now_ms - budget->cursor_ms);
+        }
+    }
+}
+
+RfPolicyVerdict rf_policy_check(RfPolicy* policy, uint32_t frequency_hz, uint32_t now_ms) {
+    const RfPolicyBand* band = rf_policy_band_find(frequency_hz);
+    if(!band) return RfPolicyVerdictBlockedBand;
+    if(!rf_policy_remaining_ms(policy, band, now_ms)) return RfPolicyVerdictBlockedBudget;
+    return RfPolicyVerdictAllowed;
+}
+
+void rf_policy_charge(
+    RfPolicy* policy,
+    uint32_t frequency_hz,
+    uint32_t duration_ms,
+    uint32_t now_ms) {
+    const RfPolicyBand* band = rf_policy_band_find(frequency_hz);
+    if(!band) return;
+
+    RfPolicyBudget* budget = &policy->budget[rf_policy_band_index(band)];
+    rf_policy_advance(budget, now_ms);
+
+    uint32_t* slot = &budget->used_ms[budget->head];
+    *slot = (duration_ms > UINT32_MAX - *slot) ? UINT32_MAX : *slot + duration_ms;
+}
+
+bool rf_policy_pa_value_is_allowed(uint8_t value) {
+    for(size_t i = 0; i < sizeof(rf_policy_pa_values); i++) {
+        if(rf_policy_pa_values[i] == value) return true;
+    }
+    return false;
+}
+
+bool rf_policy_patable_sanitize(uint8_t patable[RF_POLICY_PATABLE_SIZE]) {
+    bool changed = false;
+    for(size_t i = 0; i < RF_POLICY_PATABLE_SIZE; i++) {
+        if(!rf_policy_pa_value_is_allowed(patable[i])) {
+            patable[i] = RF_POLICY_PA_FALLBACK;
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+const char* rf_policy_verdict_get_text(RfPolicyVerdict verdict) {
+    switch(verdict) {
+    case RfPolicyVerdictAllowed:
+        return "Allowed";
+    case RfPolicyVerdictBlockedBand:
+        return "Outside EU bands";
+    case RfPolicyVerdictBlockedBudget:
+        return "Airtime used up";
+    case RfPolicyVerdictBlockedExternal:
+        return "External radio:\nreceive only";
+    case RfPolicyVerdictBlockedDynamic:
+        return "Rolling code:\nreceive only";
+    }
+    return "Unknown";
+}

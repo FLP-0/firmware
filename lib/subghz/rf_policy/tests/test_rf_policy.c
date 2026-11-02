@@ -1,0 +1,263 @@
+// Native tests for the transmit policy. Run with scripts/sillage_host_tests.sh
+#include "../rf_policy.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#define MINUTE_MS 60000U
+#define HOUR_MS   (60U * MINUTE_MS)
+
+#define FREQ_433 433920000U
+#define FREQ_868 868350000U
+
+static int failures = 0;
+static int checks = 0;
+
+#define CHECK(condition)                                               \
+    do {                                                               \
+        checks++;                                                      \
+        if(!(condition)) {                                             \
+            failures++;                                                \
+            printf("FAIL %s:%d: %s\n", __func__, __LINE__, #condition); \
+        }                                                              \
+    } while(0)
+
+static void test_band_edges(void) {
+    CHECK(rf_policy_band_find(433050000U) != NULL);
+    CHECK(rf_policy_band_find(433049999U) == NULL);
+    CHECK(rf_policy_band_find(434790000U) != NULL);
+    CHECK(rf_policy_band_find(434790001U) == NULL);
+    CHECK(rf_policy_band_find(868150000U) != NULL);
+    CHECK(rf_policy_band_find(868149999U) == NULL);
+    CHECK(rf_policy_band_find(868550000U) != NULL);
+    CHECK(rf_policy_band_find(868550001U) == NULL);
+}
+
+static void test_blocked_frequencies(void) {
+    static const uint32_t blocked[] = {
+        0U,
+        300000000U,
+        315000000U, // US garage remotes
+        390000000U,
+        446000000U, // PMR446
+        464000000U,
+        868000000U, // Lawful band, but outside the stock EU region table
+        869850000U,
+        915000000U, // US ISM
+        928000000U,
+        UINT32_MAX,
+    };
+    RfPolicy policy;
+    rf_policy_reset(&policy);
+    for(size_t i = 0; i < sizeof(blocked) / sizeof(blocked[0]); i++) {
+        CHECK(rf_policy_check(&policy, blocked[i], 0) == RfPolicyVerdictBlockedBand);
+    }
+    CHECK(rf_policy_check(&policy, FREQ_433, 0) == RfPolicyVerdictAllowed);
+    CHECK(rf_policy_check(&policy, FREQ_868, 0) == RfPolicyVerdictAllowed);
+}
+
+static void test_budget_values(void) {
+    const RfPolicyBand* band_433 = rf_policy_band_find(FREQ_433);
+    const RfPolicyBand* band_868 = rf_policy_band_find(FREQ_868);
+    // 10 % and 1 % of one hour
+    CHECK(rf_policy_band_budget_ms(band_433) == 360000U);
+    CHECK(rf_policy_band_budget_ms(band_868) == 36000U);
+    CHECK(rf_policy_band_get(0) == band_433);
+    CHECK(rf_policy_band_get(1) == band_868);
+    CHECK(rf_policy_band_get(2) == NULL);
+}
+
+static void test_budget_runs_out(void) {
+    RfPolicy policy;
+    rf_policy_reset(&policy);
+    const RfPolicyBand* band = rf_policy_band_find(FREQ_868);
+
+    rf_policy_charge(&policy, FREQ_868, 35999U, 1000U);
+    CHECK(rf_policy_remaining_ms(&policy, band, 1000U) == 1U);
+    CHECK(rf_policy_check(&policy, FREQ_868, 1000U) == RfPolicyVerdictAllowed);
+
+    rf_policy_charge(&policy, FREQ_868, 1U, 1000U);
+    CHECK(rf_policy_remaining_ms(&policy, band, 1000U) == 0U);
+    CHECK(rf_policy_check(&policy, FREQ_868, 1000U) == RfPolicyVerdictBlockedBudget);
+
+    // Overuse from a transmission that ran past its allowance stays counted
+    rf_policy_charge(&policy, FREQ_868, 500U, 1000U);
+    CHECK(rf_policy_used_ms(&policy, band, 1000U) == 36500U);
+    CHECK(rf_policy_remaining_ms(&policy, band, 1000U) == 0U);
+}
+
+static void test_bands_are_independent(void) {
+    RfPolicy policy;
+    rf_policy_reset(&policy);
+    rf_policy_charge(&policy, FREQ_868, 36000U, 0);
+    CHECK(rf_policy_check(&policy, FREQ_868, 0) == RfPolicyVerdictBlockedBudget);
+    CHECK(rf_policy_check(&policy, FREQ_433, 0) == RfPolicyVerdictAllowed);
+    CHECK(rf_policy_used_ms(&policy, rf_policy_band_find(FREQ_433), 0) == 0U);
+}
+
+static void test_never_forgets_within_the_hour(void) {
+    // Airtime must stay counted for 60 full minutes, wherever it falls in a slot
+    static const uint32_t offsets[] = {0U, 1U, 30000U, 59999U};
+    const RfPolicyBand* band = rf_policy_band_find(FREQ_868);
+
+    for(size_t i = 0; i < sizeof(offsets) / sizeof(offsets[0]); i++) {
+        RfPolicy policy;
+        rf_policy_reset(&policy);
+        rf_policy_used_ms(&policy, band, 0U);
+        rf_policy_charge(&policy, FREQ_868, 36000U, offsets[i]);
+
+        for(uint32_t t = offsets[i]; t < offsets[i] + HOUR_MS; t += 7001U) {
+            CHECK(rf_policy_check(&policy, FREQ_868, t) == RfPolicyVerdictBlockedBudget);
+        }
+        CHECK(
+            rf_policy_check(&policy, FREQ_868, offsets[i] + HOUR_MS - 1U) ==
+            RfPolicyVerdictBlockedBudget);
+    }
+}
+
+static void test_budget_recovers(void) {
+    RfPolicy policy;
+    rf_policy_reset(&policy);
+    const RfPolicyBand* band = rf_policy_band_find(FREQ_868);
+
+    rf_policy_charge(&policy, FREQ_868, 36000U, 0);
+    CHECK(rf_policy_check(&policy, FREQ_868, HOUR_MS + MINUTE_MS) == RfPolicyVerdictAllowed);
+    CHECK(rf_policy_remaining_ms(&policy, band, HOUR_MS + MINUTE_MS) == 36000U);
+}
+
+static void test_budget_recovers_slot_by_slot(void) {
+    RfPolicy policy;
+    rf_policy_reset(&policy);
+    const RfPolicyBand* band = rf_policy_band_find(FREQ_868);
+
+    rf_policy_charge(&policy, FREQ_868, 18000U, 0);
+    rf_policy_charge(&policy, FREQ_868, 18000U, 30U * MINUTE_MS);
+    CHECK(rf_policy_remaining_ms(&policy, band, 30U * MINUTE_MS) == 0U);
+
+    // The first half leaves the window, the second half stays counted
+    CHECK(rf_policy_remaining_ms(&policy, band, 61U * MINUTE_MS) == 18000U);
+    CHECK(rf_policy_remaining_ms(&policy, band, 91U * MINUTE_MS) == 36000U);
+}
+
+static void test_wait_time(void) {
+    RfPolicy policy;
+    rf_policy_reset(&policy);
+    const RfPolicyBand* band = rf_policy_band_find(FREQ_868);
+
+    CHECK(rf_policy_wait_ms(&policy, band, 0U) == 0U);
+
+    rf_policy_charge(&policy, FREQ_868, 36000U, 0U);
+    const uint32_t wait = rf_policy_wait_ms(&policy, band, 10U * MINUTE_MS);
+    CHECK(wait == 51U * MINUTE_MS);
+
+    // The promised time must be exact: blocked just before, free right after
+    const uint32_t ready = 10U * MINUTE_MS + wait;
+    CHECK(rf_policy_check(&policy, FREQ_868, ready - 1U) == RfPolicyVerdictBlockedBudget);
+    CHECK(rf_policy_check(&policy, FREQ_868, ready) == RfPolicyVerdictAllowed);
+}
+
+static void test_wait_time_uses_the_oldest_slot_that_frees_airtime(void) {
+    RfPolicy policy;
+    rf_policy_reset(&policy);
+    const RfPolicyBand* band = rf_policy_band_find(FREQ_868);
+
+    rf_policy_charge(&policy, FREQ_868, 1000U, 0U);
+    rf_policy_charge(&policy, FREQ_868, 35000U, 20U * MINUTE_MS);
+
+    // Dropping the first slot frees 1 s, which is enough to transmit again
+    CHECK(rf_policy_wait_ms(&policy, band, 20U * MINUTE_MS) == 41U * MINUTE_MS);
+}
+
+static void test_counter_wrap(void) {
+    RfPolicy policy;
+    rf_policy_reset(&policy);
+    const RfPolicyBand* band = rf_policy_band_find(FREQ_868);
+
+    const uint32_t before_wrap = UINT32_MAX - 1000U;
+    rf_policy_used_ms(&policy, band, before_wrap);
+    rf_policy_charge(&policy, FREQ_868, 36000U, before_wrap);
+
+    // Still blocked right after the millisecond counter wraps around
+    CHECK(rf_policy_check(&policy, FREQ_868, 5000U) == RfPolicyVerdictBlockedBudget);
+    // And free again an hour later, on the other side of the wrap
+    CHECK(rf_policy_check(&policy, FREQ_868, HOUR_MS + MINUTE_MS) == RfPolicyVerdictAllowed);
+}
+
+static void test_long_idle_clears_everything(void) {
+    RfPolicy policy;
+    rf_policy_reset(&policy);
+    const RfPolicyBand* band = rf_policy_band_find(FREQ_433);
+    rf_policy_charge(&policy, FREQ_433, 360000U, 0U);
+    CHECK(rf_policy_used_ms(&policy, band, 5U * HOUR_MS) == 0U);
+}
+
+static void test_charge_saturates(void) {
+    RfPolicy policy;
+    rf_policy_reset(&policy);
+    const RfPolicyBand* band = rf_policy_band_find(FREQ_868);
+    rf_policy_charge(&policy, FREQ_868, UINT32_MAX, 0U);
+    rf_policy_charge(&policy, FREQ_868, UINT32_MAX, 0U);
+    rf_policy_charge(&policy, FREQ_868, UINT32_MAX, MINUTE_MS);
+    CHECK(rf_policy_used_ms(&policy, band, MINUTE_MS) == UINT32_MAX);
+    CHECK(rf_policy_remaining_ms(&policy, band, MINUTE_MS) == 0U);
+}
+
+static void test_charge_outside_bands_is_ignored(void) {
+    RfPolicy policy;
+    rf_policy_reset(&policy);
+    rf_policy_charge(&policy, 315000000U, 1000U, 0U);
+    CHECK(rf_policy_used_ms(&policy, rf_policy_band_find(FREQ_433), 0U) == 0U);
+    CHECK(rf_policy_used_ms(&policy, rf_policy_band_find(FREQ_868), 0U) == 0U);
+}
+
+static void test_pa_values(void) {
+    // Every value the stock presets and the TX Power setting can load
+    static const uint8_t stock[] = {
+        0x00, 0xC0, 0xCD, 0x86, 0x50, 0x26, 0x1D, 0x17, 0x03, 0xC8, 0x84, 0x60, 0x34, 0x0E, 0x12};
+    for(size_t i = 0; i < sizeof(stock); i++) {
+        CHECK(rf_policy_pa_value_is_allowed(stock[i]));
+    }
+    CHECK(!rf_policy_pa_value_is_allowed(0xFF));
+    CHECK(!rf_policy_pa_value_is_allowed(0xC1));
+
+    uint8_t clean[RF_POLICY_PATABLE_SIZE] = {0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+    uint8_t expected[RF_POLICY_PATABLE_SIZE];
+    memcpy(expected, clean, sizeof(expected));
+    CHECK(!rf_policy_patable_sanitize(clean));
+    CHECK(memcmp(clean, expected, sizeof(expected)) == 0);
+
+    uint8_t dirty[RF_POLICY_PATABLE_SIZE] = {0x00, 0xFF, 0xC0, 0xC1, 0x00, 0x00, 0x00, 0x00};
+    CHECK(rf_policy_patable_sanitize(dirty));
+    CHECK(dirty[0] == 0x00);
+    CHECK(dirty[1] == 0x50);
+    CHECK(dirty[2] == 0xC0);
+    CHECK(dirty[3] == 0x50);
+}
+
+static void test_verdict_text(void) {
+    CHECK(strcmp(rf_policy_verdict_get_text(RfPolicyVerdictBlockedBand), "Allowed") != 0);
+    CHECK(strcmp(rf_policy_verdict_get_text(RfPolicyVerdictAllowed), "Allowed") == 0);
+    CHECK(strcmp(rf_policy_verdict_get_text((RfPolicyVerdict)99), "Unknown") == 0);
+}
+
+int main(void) {
+    test_band_edges();
+    test_blocked_frequencies();
+    test_budget_values();
+    test_budget_runs_out();
+    test_bands_are_independent();
+    test_never_forgets_within_the_hour();
+    test_budget_recovers();
+    test_budget_recovers_slot_by_slot();
+    test_wait_time();
+    test_wait_time_uses_the_oldest_slot_that_frees_airtime();
+    test_counter_wrap();
+    test_long_idle_clears_everything();
+    test_charge_saturates();
+    test_charge_outside_bands_is_ignored();
+    test_pa_values();
+    test_verdict_text();
+
+    printf("%d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+}
