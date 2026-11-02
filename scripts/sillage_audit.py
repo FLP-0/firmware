@@ -188,7 +188,11 @@ def check_rolling_codes():
     scene = read("applications/main/subghz/scenes/subghz_scene_set_type.c")
     check("Add Manually lists static protocols only", "gen_info.type != GenData" in scene)
     cli = read("applications/main/subghz/subghz_cli.c")
-    check("CLI carrier stops at the budget", "furi_hal_subghz_tx_is_within_budget()" in cli)
+    body = function_body(cli, "subghz_cli_command_tx_carrier") or ""
+    check(
+        "CLI carrier stops at the budget",
+        re.search(r"while\([^{;]*furi_hal_subghz_tx_is_within_budget\(\)[^{;]*\)\s*\{", body),
+    )
 
 
 def check_strings():

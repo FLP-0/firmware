@@ -806,6 +806,8 @@ MU_TEST(subghz_decoder_hay21_test) {
         "Test decoder " SUBGHZ_PROTOCOL_HAY21_NAME " error\r\n");
 }
 
+// Sillage: Momentum keeps these four out of the suite below, and unused functions break the build
+#if 0
 MU_TEST(subghz_decoder_solight_te44_test) {
     mu_assert(
         subghz_decoder_test(
@@ -833,6 +835,7 @@ MU_TEST(subghz_decoder_vauno_en8822c_test) {
             EXT_PATH("unit_tests/subghz/vauno_en8822c.sub"), WS_PROTOCOL_VAUNO_EN8822C_NAME),
         "Test decoder " WS_PROTOCOL_VAUNO_EN8822C_NAME " error\r\n");
 }
+#endif
 
 MU_TEST(subghz_decoder_elplast_test) {
     mu_assert(
