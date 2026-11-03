@@ -210,14 +210,6 @@ void subghz_cli_command_tx(PipeSide* pipe, FuriString* args, void* context) {
         subghz_cli_radio_device_power_off();
         return;
     }
-    printf(
-        "Transmitting at %lu, key %lx, te %lu, repeat %lu device %lu. Press CTRL+C to stop\r\n",
-        frequency,
-        key,
-        te,
-        repeat,
-        device_ind);
-
     FuriString* flipper_format_string = furi_string_alloc_printf(
         "Protocol: Princeton\n"
         "Bit: 24\n"
@@ -247,6 +239,13 @@ void subghz_cli_command_tx(PipeSide* pipe, FuriString* args, void* context) {
 
     furi_hal_power_suppress_charge_enter();
     if(subghz_devices_start_async_tx(device, subghz_transmitter_yield, transmitter)) {
+        printf(
+            "Transmitting at %lu, key %lx, te %lu, repeat %lu device %lu. Press CTRL+C to stop\r\n",
+            frequency,
+            key,
+            te,
+            repeat,
+            device_ind);
         while(
             !(subghz_devices_is_async_complete_tx(device) ||
               cli_is_pipe_broken_or_is_etx_next_char(pipe))) {

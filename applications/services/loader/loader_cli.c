@@ -46,7 +46,20 @@ static void loader_cli_info(Loader* loader) {
     furi_string_free(app_name);
 }
 
-static void loader_cli_open(FuriString* args, Loader* loader) {
+static void loader_cli_event_callback(const void* message, void* context) {
+    const LoaderEvent* event = message;
+    PipeSide* pipe = context;
+
+    if(event->type == LoaderEventTypeApiMismatchPrompt) {
+        // This runs in the loader thread, which must not wait on a full pipe
+        static const char text[] = "App built for another API: answer on the device\r\n";
+        if(pipe_spaces_available(pipe) >= sizeof(text) - 1) {
+            pipe_send(pipe, text, sizeof(text) - 1);
+        }
+    }
+}
+
+static void loader_cli_open(FuriString* args, Loader* loader, PipeSide* pipe) {
     FuriString* app_name = furi_string_alloc();
     FuriString* app_args = furi_string_alloc();
 
@@ -78,8 +91,12 @@ static void loader_cli_open(FuriString* args, Loader* loader) {
 
         const char* app_name_str = furi_string_get_cstr(app_name);
 
+        FuriPubSubSubscription* subscription =
+            furi_pubsub_subscribe(loader_get_pubsub(loader), loader_cli_event_callback, pipe);
         FuriString* error_message = furi_string_alloc();
-        if(loader_start(loader, app_name_str, args_str, error_message) != LoaderStatusOk) {
+        const LoaderStatus status = loader_start(loader, app_name_str, args_str, error_message);
+        furi_pubsub_unsubscribe(loader_get_pubsub(loader), subscription);
+        if(status != LoaderStatusOk) {
             printf("%s\r\n", furi_string_get_cstr(error_message));
         } else {
 #ifdef SRV_NOTIFICATION
@@ -132,7 +149,6 @@ static void loader_cli_signal(FuriString* args, Loader* loader) {
 }
 
 static void execute(PipeSide* pipe, FuriString* args, void* context) {
-    UNUSED(pipe);
     UNUSED(context);
     Loader* loader = furi_record_open(RECORD_LOADER);
 
@@ -144,7 +160,7 @@ static void execute(PipeSide* pipe, FuriString* args, void* context) {
     } else if(furi_string_equal(cmd, "list")) {
         loader_cli_list();
     } else if(furi_string_equal(cmd, "open")) {
-        loader_cli_open(args, loader);
+        loader_cli_open(args, loader, pipe);
     } else if(furi_string_equal(cmd, "info")) {
         loader_cli_info(loader);
     } else if(furi_string_equal(cmd, "close")) {

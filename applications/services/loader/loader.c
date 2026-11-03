@@ -591,6 +591,10 @@ static LoaderMessageLoaderStatusResult loader_start_external_app(
                 app_newer ? '>' : '<',
                 firmware_api_interface->api_version_major);
 
+            LoaderEvent event;
+            event.type = LoaderEventTypeApiMismatchPrompt;
+            furi_pubsub_publish(loader->pubsub, &event);
+
             DialogMessage* message = dialog_message_alloc();
             dialog_message_set_header(message, header, 64, 0, AlignCenter, AlignTop);
             dialog_message_set_buttons(message, "Cancel", NULL, "Continue");

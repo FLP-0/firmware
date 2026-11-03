@@ -51,6 +51,8 @@ typedef enum {
     /* Index of FS directory entry corresponding to FW update to be applied */
     FuriHalRtcRegisterUpdateFolderFSIndex,
     FuriHalRtcRegisterPinValue, /**< Encoded value of the currently set PIN */
+    FuriHalRtcRegisterSubGhzAirtime, /**< Sub-GHz airtime record, see rf_policy.h */
+    FuriHalRtcRegisterSubGhzAirtimeTime, /**< Time of the Sub-GHz airtime record */
 
     FuriHalRtcRegisterMAX, /**< Service value, do not use */
 } FuriHalRtcRegister;

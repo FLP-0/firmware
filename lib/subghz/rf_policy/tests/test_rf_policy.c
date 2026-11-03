@@ -214,6 +214,118 @@ static void test_charge_outside_bands_is_ignored(void) {
     CHECK(rf_policy_used_ms(&policy, rf_policy_band_find(FREQ_868), 0U) == 0U);
 }
 
+static void test_snapshot_round_trip(void) {
+    RfPolicy before;
+    RfPolicy after;
+    RfPolicySnapshot snapshot;
+    const RfPolicyBand* band_433 = rf_policy_band_find(FREQ_433);
+    const RfPolicyBand* band_868 = rf_policy_band_find(FREQ_868);
+
+    rf_policy_reset(&before);
+    rf_policy_charge(&before, FREQ_433, 100050U, 5000U);
+    rf_policy_charge(&before, FREQ_868, 7000U, 5000U);
+    rf_policy_snapshot_save(&before, 5000U, 1000000U, &snapshot);
+
+    // The tick counter starts over after a restart
+    rf_policy_reset(&after);
+    CHECK(rf_policy_snapshot_restore(&after, &snapshot, 0U, 1000010U));
+    CHECK(rf_policy_used_ms(&after, band_433, 0U) == 100100U); // Rounded up
+    CHECK(rf_policy_used_ms(&after, band_868, 0U) == 7000U);
+}
+
+static void test_snapshot_cleared_registers(void) {
+    RfPolicy policy;
+    const RfPolicySnapshot cleared = {0};
+
+    rf_policy_reset(&policy);
+    CHECK(!rf_policy_snapshot_restore(&policy, &cleared, 0U, 1000000U));
+    CHECK(!rf_policy_snapshot_restore(&policy, &cleared, 0U, 10U));
+    CHECK(rf_policy_remaining_ms(&policy, rf_policy_band_find(FREQ_433), 0U) == BUDGET_433);
+}
+
+static void test_snapshot_detects_corruption(void) {
+    RfPolicy policy;
+    RfPolicySnapshot snapshot;
+    RfPolicySnapshot damaged;
+
+    rf_policy_reset(&policy);
+    rf_policy_charge(&policy, FREQ_868, 7000U, 0U);
+    rf_policy_snapshot_save(&policy, 0U, 1000000U, &snapshot);
+
+    damaged = snapshot;
+    damaged.used ^= 1U;
+    rf_policy_reset(&policy);
+    CHECK(!rf_policy_snapshot_restore(&policy, &damaged, 0U, 1000000U));
+
+    damaged = snapshot;
+    damaged.time_s ^= 0x100U;
+    CHECK(!rf_policy_snapshot_restore(&policy, &damaged, 0U, 1000000U));
+}
+
+static void test_snapshot_keeps_a_used_up_band_refused(void) {
+    RfPolicy policy;
+    RfPolicySnapshot snapshot;
+
+    rf_policy_reset(&policy);
+    rf_policy_charge(&policy, FREQ_433, BUDGET_433, 0U);
+    rf_policy_charge(&policy, FREQ_868, UINT32_MAX, 0U);
+    rf_policy_snapshot_save(&policy, 0U, 1000000U, &snapshot);
+
+    rf_policy_reset(&policy);
+    CHECK(rf_policy_snapshot_restore(&policy, &snapshot, 0U, 1000060U));
+    CHECK(rf_policy_check(&policy, FREQ_433, 0U) == RfPolicyVerdictBlockedBudget);
+    CHECK(rf_policy_check(&policy, FREQ_868, 0U) == RfPolicyVerdictBlockedBudget);
+}
+
+static void test_snapshot_never_forgets_within_the_hour(void) {
+    RfPolicy policy;
+    RfPolicySnapshot snapshot;
+    const RfPolicyBand* band = rf_policy_band_find(FREQ_868);
+
+    rf_policy_reset(&policy);
+    rf_policy_charge(&policy, FREQ_868, 7000U, 0U);
+    rf_policy_snapshot_save(&policy, 0U, 1000000U, &snapshot);
+
+    // Restart 59 min 59 s after the record: it must last until the hour has passed
+    rf_policy_reset(&policy);
+    CHECK(rf_policy_snapshot_restore(&policy, &snapshot, 0U, 1000000U + 3599U));
+    CHECK(rf_policy_used_ms(&policy, band, 0U) == 7000U);
+    CHECK(rf_policy_used_ms(&policy, band, 1000U) == 7000U);
+
+    // Restart 30 min after the record: still there 30 min later, gone once the slot ends
+    rf_policy_reset(&policy);
+    CHECK(rf_policy_snapshot_restore(&policy, &snapshot, 0U, 1000000U + 1800U));
+    CHECK(rf_policy_used_ms(&policy, band, 30U * MINUTE_MS - 1U) == 7000U);
+    CHECK(rf_policy_used_ms(&policy, band, 31U * MINUTE_MS) == 0U);
+}
+
+static void test_snapshot_expires(void) {
+    RfPolicy policy;
+    RfPolicySnapshot snapshot;
+
+    rf_policy_reset(&policy);
+    rf_policy_charge(&policy, FREQ_433, BUDGET_433, 0U);
+    rf_policy_snapshot_save(&policy, 0U, 1000000U, &snapshot);
+
+    rf_policy_reset(&policy);
+    CHECK(!rf_policy_snapshot_restore(&policy, &snapshot, 0U, 1000000U + 3600U));
+    CHECK(rf_policy_check(&policy, FREQ_433, 0U) == RfPolicyVerdictAllowed);
+}
+
+static void test_snapshot_clock_set_back(void) {
+    RfPolicy policy;
+    RfPolicySnapshot snapshot;
+    const RfPolicyBand* band = rf_policy_band_find(FREQ_868);
+
+    rf_policy_reset(&policy);
+    rf_policy_charge(&policy, FREQ_868, 7000U, 0U);
+    rf_policy_snapshot_save(&policy, 0U, 1000000U, &snapshot);
+
+    rf_policy_reset(&policy);
+    CHECK(rf_policy_snapshot_restore(&policy, &snapshot, 0U, 500000U));
+    CHECK(rf_policy_used_ms(&policy, band, 60U * MINUTE_MS) == 7000U);
+}
+
 static void test_pa_values(void) {
     // Every value the stock presets and the TX Power setting can load
     static const uint8_t stock[] = {
@@ -259,6 +371,13 @@ int main(void) {
     test_long_idle_clears_everything();
     test_charge_saturates();
     test_charge_outside_bands_is_ignored();
+    test_snapshot_round_trip();
+    test_snapshot_cleared_registers();
+    test_snapshot_detects_corruption();
+    test_snapshot_keeps_a_used_up_band_refused();
+    test_snapshot_never_forgets_within_the_hour();
+    test_snapshot_expires();
+    test_snapshot_clock_set_back();
     test_pa_values();
     test_verdict_text();
 

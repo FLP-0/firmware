@@ -91,11 +91,20 @@ static void bt_keys_storage_regenerate_root_keys(BtKeysStorage* instance) {
 bool bt_keys_storage_delete(BtKeysStorage* instance) {
     furi_assert(instance);
 
-    bool delete_succeed = false;
+    bool delete_succeed = true;
     bool bt_is_active = furi_hal_bt_is_active();
 
-    furi_hal_bt_stop_advertising();
-    delete_succeed = furi_hal_bt_clear_white_list();
+    // Clearing the white list wipes the stack's whole pairing database. Only the instance
+    // bound to the stack's buffer may do that, not one working on a buffer of its own
+    uint8_t* stack_buff = NULL;
+    uint16_t stack_buff_size = 0;
+    furi_hal_bt_get_key_storage_buff(&stack_buff, &stack_buff_size);
+    const bool holds_stack_buff = (instance->nvm_sram_buff == stack_buff);
+
+    if(holds_stack_buff) {
+        furi_hal_bt_stop_advertising();
+        delete_succeed = furi_hal_bt_clear_white_list();
+    }
 
     FURI_LOG_I(TAG, "Root keys regen");
     bt_keys_storage_regenerate_root_keys(instance);
@@ -105,7 +114,7 @@ bool bt_keys_storage_delete(BtKeysStorage* instance) {
         FURI_LOG_E(TAG, "Save after delete failed");
     }
 
-    if(bt_is_active) {
+    if(holds_stack_buff && bt_is_active) {
         furi_hal_bt_start_advertising();
     }
 

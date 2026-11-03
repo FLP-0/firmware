@@ -64,6 +64,12 @@ typedef struct {
     RfPolicyBudget budget[RF_POLICY_BAND_COUNT];
 } RfPolicy;
 
+/** Airtime record that fits two RTC backup registers, so that it survives a restart */
+typedef struct {
+    uint32_t time_s; /**< RTC time of the record */
+    uint32_t used; /**< Airtime per band in tenths of a second, and a check byte */
+} RfPolicySnapshot;
+
 /** Clear all recorded airtime */
 void rf_policy_reset(RfPolicy* policy);
 
@@ -97,6 +103,25 @@ void rf_policy_charge(
     uint32_t frequency_hz,
     uint32_t duration_ms,
     uint32_t now_ms);
+
+/** Write down the airtime used in each band over the last window, rounded up */
+void rf_policy_snapshot_save(
+    RfPolicy* policy,
+    uint32_t now_ms,
+    uint32_t rtc_s,
+    RfPolicySnapshot* snapshot);
+
+/**
+ * Add the airtime of a saved record to a policy that was just reset.
+ * All of it counts as used when the record was saved, or now if the clock went back.
+ * @return true when airtime that still counts was restored, false for an invalid or
+ *         expired record, or registers that were cleared
+ */
+bool rf_policy_snapshot_restore(
+    RfPolicy* policy,
+    const RfPolicySnapshot* snapshot,
+    uint32_t now_ms,
+    uint32_t rtc_s);
 
 /** Check that a value is on the list of permitted PA table settings */
 bool rf_policy_pa_value_is_allowed(uint8_t value);

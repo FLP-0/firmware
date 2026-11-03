@@ -5,6 +5,14 @@
 #define RF_POLICY_SLOT_MS   60000U
 #define RF_POLICY_WINDOW_MS (RF_POLICY_WINDOW_MINUTES * RF_POLICY_SLOT_MS)
 
+// A snapshot holds 12 bits per band. It saturates at 409.5 s, above both budgets, so a
+// band that was used up still reads as used up
+#define RF_POLICY_SNAPSHOT_BAND_BITS 12U
+#define RF_POLICY_SNAPSHOT_BAND_MAX  ((1U << RF_POLICY_SNAPSHOT_BAND_BITS) - 1U)
+#define RF_POLICY_SNAPSHOT_UNIT_MS   100U
+#define RF_POLICY_SNAPSHOT_USED_MASK 0x00FFFFFFU
+#define RF_POLICY_SNAPSHOT_CHECK_POS 24U
+
 // PA value used in place of one that is not on the permitted list: 0 dBm
 #define RF_POLICY_PA_FALLBACK 0x50U
 
@@ -146,6 +154,58 @@ void rf_policy_charge(
 
     uint32_t* slot = &budget->used_ms[budget->head];
     *slot = (duration_ms > UINT32_MAX - *slot) ? UINT32_MAX : *slot + duration_ms;
+}
+
+static uint32_t rf_policy_snapshot_check(uint32_t time_s, uint32_t used) {
+    // The seed keeps cleared registers from passing as a valid record
+    uint32_t check = 0xA5U;
+    for(size_t shift = 0; shift < 32; shift += 8) {
+        check ^= (time_s >> shift) ^ (used >> shift);
+    }
+    return check & 0xFFU;
+}
+
+void rf_policy_snapshot_save(
+    RfPolicy* policy,
+    uint32_t now_ms,
+    uint32_t rtc_s,
+    RfPolicySnapshot* snapshot) {
+    uint32_t used = 0;
+    for(size_t i = 0; i < RF_POLICY_BAND_COUNT; i++) {
+        const uint32_t used_ms = rf_policy_used_ms(policy, &rf_policy_bands[i], now_ms);
+        uint32_t units = used_ms / RF_POLICY_SNAPSHOT_UNIT_MS;
+        if(used_ms % RF_POLICY_SNAPSHOT_UNIT_MS) units++;
+        if(units > RF_POLICY_SNAPSHOT_BAND_MAX) units = RF_POLICY_SNAPSHOT_BAND_MAX;
+        used |= units << (i * RF_POLICY_SNAPSHOT_BAND_BITS);
+    }
+    snapshot->time_s = rtc_s;
+    snapshot->used = used | (rf_policy_snapshot_check(rtc_s, used) << RF_POLICY_SNAPSHOT_CHECK_POS);
+}
+
+bool rf_policy_snapshot_restore(
+    RfPolicy* policy,
+    const RfPolicySnapshot* snapshot,
+    uint32_t now_ms,
+    uint32_t rtc_s) {
+    const uint32_t used = snapshot->used & RF_POLICY_SNAPSHOT_USED_MASK;
+    const uint32_t check = snapshot->used >> RF_POLICY_SNAPSHOT_CHECK_POS;
+    if(check != rf_policy_snapshot_check(snapshot->time_s, used)) return false;
+
+    // A clock set back gives no proof that time went by
+    const uint32_t age_s = (rtc_s > snapshot->time_s) ? rtc_s - snapshot->time_s : 0;
+    if(age_s >= RF_POLICY_WINDOW_MS / 1000U) return false;
+
+    // Rounded down, so the airtime stays on record for more than a full window
+    const uint32_t age_slots = age_s / (RF_POLICY_SLOT_MS / 1000U);
+    for(size_t i = 0; i < RF_POLICY_BAND_COUNT; i++) {
+        RfPolicyBudget* budget = &policy->budget[i];
+        rf_policy_advance(budget, now_ms);
+        const uint32_t units =
+            (used >> (i * RF_POLICY_SNAPSHOT_BAND_BITS)) & RF_POLICY_SNAPSHOT_BAND_MAX;
+        const size_t slot = (budget->head + RF_POLICY_SLOT_COUNT - age_slots) % RF_POLICY_SLOT_COUNT;
+        budget->used_ms[slot] = units * RF_POLICY_SNAPSHOT_UNIT_MS;
+    }
+    return true;
 }
 
 bool rf_policy_pa_value_is_allowed(uint8_t value) {

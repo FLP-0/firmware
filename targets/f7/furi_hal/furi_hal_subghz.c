@@ -51,7 +51,7 @@ volatile FuriHalSubGhz furi_hal_subghz = {
     .async_mirror_pin = NULL,
 };
 
-/** Transmit policy state. It lives in RAM, so a restart clears the airtime record */
+/** Transmit policy state. The airtime record is copied to the RTC backup registers */
 typedef struct {
     RfPolicy policy;
     bool tx_open; /**< The chip may be transmitting since tx_charged_ms */
@@ -104,6 +104,25 @@ static uint32_t furi_hal_subghz_get_tuned_frequency(void) {
     return (uint32_t)(word * CC1101_QUARTZ / CC1101_FDIV);
 }
 
+/** Copy the airtime record to the RTC backup registers, which survive a restart */
+static void furi_hal_subghz_policy_save(uint32_t now_ms) {
+    RfPolicySnapshot snapshot;
+    rf_policy_snapshot_save(
+        &furi_hal_subghz_policy.policy, now_ms, furi_hal_rtc_get_timestamp(), &snapshot);
+    furi_hal_rtc_set_register(FuriHalRtcRegisterSubGhzAirtimeTime, snapshot.time_s);
+    furi_hal_rtc_set_register(FuriHalRtcRegisterSubGhzAirtime, snapshot.used);
+}
+
+/** Get back the airtime record of the previous run */
+static void furi_hal_subghz_policy_restore(void) {
+    const RfPolicySnapshot snapshot = {
+        .time_s = furi_hal_rtc_get_register(FuriHalRtcRegisterSubGhzAirtimeTime),
+        .used = furi_hal_rtc_get_register(FuriHalRtcRegisterSubGhzAirtime),
+    };
+    rf_policy_snapshot_restore(
+        &furi_hal_subghz_policy.policy, &snapshot, furi_get_tick(), furi_hal_rtc_get_timestamp());
+}
+
 /** Charge the airtime of the open transmission. Call in a critical section */
 static void furi_hal_subghz_policy_settle(uint32_t now_ms) {
     if(furi_hal_subghz_policy.tx_open) {
@@ -113,6 +132,7 @@ static void furi_hal_subghz_policy_settle(uint32_t now_ms) {
             now_ms - furi_hal_subghz_policy.tx_charged_ms,
             now_ms);
         furi_hal_subghz_policy.tx_charged_ms = now_ms;
+        furi_hal_subghz_policy_save(now_ms);
     }
 }
 
@@ -255,6 +275,8 @@ const GpioPin* furi_hal_subghz_get_data_gpio(void) {
 void furi_hal_subghz_init(void) {
     furi_check(furi_hal_subghz.state == SubGhzStateInit);
     furi_hal_subghz.state = SubGhzStateBroken;
+
+    furi_hal_subghz_policy_restore();
 
     furi_hal_spi_acquire(&furi_hal_spi_bus_handle_subghz);
     do {
@@ -1057,6 +1079,11 @@ bool furi_hal_subghz_start_async_tx(FuriHalSubGhzAsyncTxCallback callback, void*
 }
 
 bool furi_hal_subghz_is_async_tx_complete(void) {
+    // Applications poll this while transmitting: keeps the saved airtime record current
+    FURI_CRITICAL_ENTER();
+    furi_hal_subghz_policy_settle(furi_get_tick());
+    FURI_CRITICAL_EXIT();
+
     return (furi_hal_subghz.state == SubGhzStateAsyncTx) && (LL_TIM_GetAutoReload(TIM2) == 0);
 }
 

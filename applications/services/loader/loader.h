@@ -23,6 +23,7 @@ typedef enum {
     LoaderEventTypeApplicationLoadFailed,
     LoaderEventTypeApplicationStopped,
     LoaderEventTypeNoMoreAppsInQueue, //<! The normal `Stopped` event still fires before this one
+    LoaderEventTypeApiMismatchPrompt, //<! The loader waits for an answer on the device
 } LoaderEventType;
 
 typedef struct {
