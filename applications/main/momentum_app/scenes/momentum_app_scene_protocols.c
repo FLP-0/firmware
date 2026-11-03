@@ -53,6 +53,9 @@ static void momentum_app_scene_protocols_show_radio_budget(MomentumApp* app) {
     case SubGhzTxBlockedDynamic:
         reason = "rolling code";
         break;
+    case SubGhzTxBlockedEdge:
+        reason = "too close to band edge";
+        break;
     default:
         reason = "outside EU bands";
         break;

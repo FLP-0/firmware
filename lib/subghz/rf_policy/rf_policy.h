@@ -35,6 +35,12 @@ extern "C" {
  */
 #define RF_POLICY_STOP_MARGIN_MS 500U
 
+/**
+ * Distance a carrier must keep from the edges of a band, because a signal is wider than its
+ * carrier. Half of a 25 kHz channel: the 69 LPD433 channels fit, from 433.075 to 434.775 MHz.
+ */
+#define RF_POLICY_EDGE_MARGIN_HZ 12500U
+
 /** Size of a CC1101 PA table */
 #define RF_POLICY_PATABLE_SIZE 8U
 
@@ -44,6 +50,7 @@ typedef enum {
     RfPolicyVerdictBlockedBudget, /**< Airtime budget of the band is used up */
     RfPolicyVerdictBlockedExternal, /**< External radio module: receive only */
     RfPolicyVerdictBlockedDynamic, /**< Rolling code protocol: receive only */
+    RfPolicyVerdictBlockedEdge, /**< Inside a band, but too close to its edge */
 } RfPolicyVerdict;
 
 typedef struct {

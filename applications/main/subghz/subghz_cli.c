@@ -107,7 +107,8 @@ void subghz_cli_command_tx_carrier(PipeSide* pipe, FuriString* args, void* conte
             printf("Airtime budget of this band is used up, transmission stopped\r\n");
         }
     } else {
-        printf("Transmission refused: outside the EU bands or airtime budget used up\r\n");
+        printf(
+            "Transmission refused: outside the EU bands, too close to their edge, or airtime budget used up\r\n");
     }
 
     furi_hal_subghz_set_path(FuriHalSubGhzPathIsolate);
@@ -256,7 +257,8 @@ void subghz_cli_command_tx(PipeSide* pipe, FuriString* args, void* context) {
         subghz_devices_stop_async_tx(device);
 
     } else {
-        printf("Transmission refused: outside the EU bands or airtime budget used up\r\n");
+        printf(
+            "Transmission refused: outside the EU bands, too close to their edge, or airtime budget used up\r\n");
     }
 
     subghz_devices_sleep(device);
@@ -794,7 +796,8 @@ void subghz_cli_command_tx_from_file(PipeSide* pipe, FuriString* args, void* con
                 subghz_devices_stop_async_tx(device);
 
             } else {
-                printf("Transmission refused: outside the EU bands or airtime budget used up\r\n");
+                printf(
+                    "Transmission refused: outside the EU bands, too close to their edge, or airtime budget used up\r\n");
             }
 
             if(!strcmp(furi_string_get_cstr(temp_str), "RAW")) {

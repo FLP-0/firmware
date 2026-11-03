@@ -37,6 +37,91 @@ static void test_band_edges(void) {
     CHECK(rf_policy_band_find(868550001U) == NULL);
 }
 
+static void test_edge_margin(void) {
+    RfPolicy policy;
+    rf_policy_reset(&policy);
+
+    static const uint32_t in_margin[] = {
+        433050000U,
+        433062499U,
+        434777501U,
+        434790000U,
+        868150000U,
+        868162499U,
+        868537501U,
+        868550000U,
+    };
+    for(size_t i = 0; i < sizeof(in_margin) / sizeof(in_margin[0]); i++) {
+        CHECK(rf_policy_band_find(in_margin[i]) != NULL);
+        CHECK(rf_policy_check(&policy, in_margin[i], 0) == RfPolicyVerdictBlockedEdge);
+    }
+
+    static const uint32_t past_margin[] = {433062500U, 434777500U, 868162500U, 868537500U};
+    for(size_t i = 0; i < sizeof(past_margin) / sizeof(past_margin[0]); i++) {
+        CHECK(rf_policy_check(&policy, past_margin[i], 0) == RfPolicyVerdictAllowed);
+    }
+
+    static const uint32_t outside[] = {433049999U, 434790001U, 868149999U, 868550001U};
+    for(size_t i = 0; i < sizeof(outside) / sizeof(outside[0]); i++) {
+        CHECK(rf_policy_check(&policy, outside[i], 0) == RfPolicyVerdictBlockedBand);
+    }
+}
+
+// What the CC1101 tunes to for a requested frequency: it rounds down
+static uint32_t tuned_hz(uint32_t frequency_hz) {
+    const uint64_t word = (uint64_t)frequency_hz * 0x10000U / 26000000U;
+    return (uint32_t)(word * 26000000U / 0x10000U);
+}
+
+static void test_edge_margin_keeps_usual_frequencies(void) {
+    RfPolicy policy;
+    rf_policy_reset(&policy);
+
+    // The 69 LPD433 channels
+    for(uint32_t channel = 0; channel < 69U; channel++) {
+        const uint32_t frequency = 433075000U + channel * 25000U;
+        CHECK(rf_policy_check(&policy, tuned_hz(frequency), 0) == RfPolicyVerdictAllowed);
+    }
+
+    // The default list in lib/subghz/subghz_setting.c
+    static const uint32_t usual[] = {
+        433220000U,
+        433420000U,
+        433657070U,
+        433889000U,
+        433920000U,
+        434075000U,
+        434176948U,
+        434190000U,
+        434390000U,
+        434420000U,
+        434620000U,
+        868350000U,
+        868400000U,
+        868460000U,
+    };
+    for(size_t i = 0; i < sizeof(usual) / sizeof(usual[0]); i++) {
+        CHECK(rf_policy_check(&policy, tuned_hz(usual[i]), 0) == RfPolicyVerdictAllowed);
+    }
+}
+
+static void test_edge_margin_verdict_and_airtime(void) {
+    RfPolicy policy;
+    rf_policy_reset(&policy);
+    const RfPolicyBand* band = rf_policy_band_find(FREQ_868);
+
+    // Airtime that does reach the radio still counts, whatever the frequency in the band
+    rf_policy_charge(&policy, 868545000U, 1000U, 0U);
+    CHECK(rf_policy_used_ms(&policy, band, 0U) == 1000U);
+
+    // The edge is the reason given, even with no airtime left
+    rf_policy_charge(&policy, FREQ_868, rf_policy_band_budget_ms(band), 0U);
+    CHECK(rf_policy_check(&policy, FREQ_868, 0U) == RfPolicyVerdictBlockedBudget);
+    CHECK(rf_policy_check(&policy, 868545000U, 0U) == RfPolicyVerdictBlockedEdge);
+
+    CHECK(strcmp(rf_policy_verdict_get_text(RfPolicyVerdictBlockedEdge), "Unknown") != 0);
+}
+
 static void test_blocked_frequencies(void) {
     static const uint32_t blocked[] = {
         0U,
@@ -358,6 +443,9 @@ static void test_verdict_text(void) {
 
 int main(void) {
     test_band_edges();
+    test_edge_margin();
+    test_edge_margin_keeps_usual_frequencies();
+    test_edge_margin_verdict_and_airtime();
     test_blocked_frequencies();
     test_budget_values();
     test_budget_runs_out();

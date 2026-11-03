@@ -236,6 +236,15 @@ def check_region():
         "duty limits match the decision",
         re.findall(r"\.duty_permille = (\d+),", policy) == ["100", "10"],
     )
+    check(
+        "band edge margin is set",
+        "#define RF_POLICY_EDGE_MARGIN_HZ 12500U"
+        in read("lib/subghz/rf_policy/rf_policy.h"),
+    )
+    check(
+        "band edge margin is applied",
+        "RF_POLICY_EDGE_MARGIN_HZ" in (function_body(policy, "rf_policy_check") or ""),
+    )
 
 
 def check_rolling_codes():

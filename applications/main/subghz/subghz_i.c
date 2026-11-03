@@ -30,6 +30,8 @@ static const char* subghz_tx_refusal_text(SubGhzTx refusal) {
         return "refused: external module";
     case SubGhzTxBlockedDynamic:
         return "refused: rolling code";
+    case SubGhzTxBlockedEdge:
+        return "refused: too close to a band edge";
     case SubGhzTxUnsupported:
         return "refused: frequency not supported";
     default:
@@ -102,6 +104,9 @@ void subghz_dialog_message_freq_error(SubGhz* subghz, SubGhzTx can_tx) {
         break;
     case SubGhzTxBlockedDynamic:
         furi_string_set(message_text, "Rolling codes\nare receive only.");
+        break;
+    case SubGhzTxBlockedEdge:
+        furi_string_set(message_text, "Too close to the\nedge of an EU band.\nReceive only.");
         break;
     case SubGhzTxUnsupported:
         header_text = "Frequency not supported";

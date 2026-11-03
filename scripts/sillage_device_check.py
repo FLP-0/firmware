@@ -34,6 +34,9 @@ INFO_KEYS = (
 # to 397 Hz: 1 Hz above an upper edge lands back inside the band, and really transmits.
 REFUSED_HZ = (315000000, 433049000, 434791000, 868149000, 868551000, 915000000)
 EU_BANDS_HZ = ((433050000, 434790000), (868150000, 868550000))
+# Inside a band but too close to its edge. Before slg-005, these really transmit.
+REFUSED_AT_EDGE_HZ = (433055000, 434785000, 868155000, 868545000)
+ALLOWED_CARRIERS_HZ = ((433062500, 434777500), (868162500, 868537500))
 CC1101_QUARTZ_HZ = 26000000
 CC1101_FDIV = 0x10000
 
@@ -44,8 +47,13 @@ def tuned_hz(frequency):
     return word * CC1101_QUARTZ_HZ // CC1101_FDIV
 
 
-def in_eu_band(frequency):
-    return any(start <= frequency <= end for start, end in EU_BANDS_HZ)
+def in_bands(frequency, bands):
+    return any(start <= frequency <= end for start, end in bands)
+
+
+def has_edge_margin(version):
+    match = re.fullmatch(r"slg-(\d+)", version)
+    return bool(match) and int(match[1]) >= 5
 
 
 class Flipper:
@@ -97,10 +105,18 @@ def main():
     if "No application" not in flipper.run("loader info"):
         sys.exit("An app is open: close it first, it may hold the radio")
 
-    if any(in_eu_band(tuned_hz(frequency)) for frequency in REFUSED_HZ):
-        sys.exit("A test frequency tunes inside an EU band: it would really transmit")
+    requests = REFUSED_HZ
+    bands = EU_BANDS_HZ
+    if has_edge_margin(info.get("firmware_version", "")):
+        requests += REFUSED_AT_EDGE_HZ
+        bands = ALLOWED_CARRIERS_HZ
+    else:
+        print("Band edge margin not checked: this version would really transmit")
 
-    for frequency in REFUSED_HZ:
+    if any(in_bands(tuned_hz(frequency), bands) for frequency in requests):
+        sys.exit("A test frequency tunes to an allowed one: it would really transmit")
+
+    for frequency in requests:
         answer = flipper.run(f"subghz tx 123456 {frequency} 400 1 0", 8)
         if "refused" not in answer.lower():
             # Each further request could transmit too

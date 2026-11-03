@@ -137,6 +137,10 @@ uint32_t rf_policy_wait_ms(RfPolicy* policy, const RfPolicyBand* band, uint32_t 
 RfPolicyVerdict rf_policy_check(RfPolicy* policy, uint32_t frequency_hz, uint32_t now_ms) {
     const RfPolicyBand* band = rf_policy_band_find(frequency_hz);
     if(!band) return RfPolicyVerdictBlockedBand;
+    if(frequency_hz - band->start_hz < RF_POLICY_EDGE_MARGIN_HZ ||
+       band->end_hz - frequency_hz < RF_POLICY_EDGE_MARGIN_HZ) {
+        return RfPolicyVerdictBlockedEdge;
+    }
     if(!rf_policy_remaining_ms(policy, band, now_ms)) return RfPolicyVerdictBlockedBudget;
     return RfPolicyVerdictAllowed;
 }
@@ -240,6 +244,8 @@ const char* rf_policy_verdict_get_text(RfPolicyVerdict verdict) {
         return "External radio:\nreceive only";
     case RfPolicyVerdictBlockedDynamic:
         return "Rolling code:\nreceive only";
+    case RfPolicyVerdictBlockedEdge:
+        return "Too close to\nband edge";
     }
     return "Unknown";
 }

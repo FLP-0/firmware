@@ -465,6 +465,8 @@ MU_TEST(subghz_policy_frequency_test) {
     mu_assert(at_868 == SubGhzTxAllowed || at_868 == SubGhzTxBlockedBudget, "868.35 MHz refused");
     mu_assert(furi_hal_subghz_check_tx(315000000) == SubGhzTxBlockedRegion, "315 MHz allowed");
     mu_assert(furi_hal_subghz_check_tx(433049999) == SubGhzTxBlockedRegion, "Band edge allowed");
+    mu_assert(furi_hal_subghz_check_tx(433055000) == SubGhzTxBlockedEdge, "Lower margin allowed");
+    mu_assert(furi_hal_subghz_check_tx(868545000) == SubGhzTxBlockedEdge, "Upper margin allowed");
     mu_assert(furi_hal_subghz_check_tx(868800000) == SubGhzTxBlockedRegion, "868.8 MHz allowed");
     mu_assert(furi_hal_subghz_check_tx(100000000) == SubGhzTxUnsupported, "100 MHz supported");
     mu_assert(furi_hal_subghz_is_frequency_valid(315000000), "Reception range was reduced");

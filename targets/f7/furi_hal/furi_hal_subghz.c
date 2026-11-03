@@ -142,6 +142,8 @@ static SubGhzTx furi_hal_subghz_policy_verdict_to_tx(RfPolicyVerdict verdict) {
         return SubGhzTxAllowed;
     case RfPolicyVerdictBlockedBudget:
         return SubGhzTxBlockedBudget;
+    case RfPolicyVerdictBlockedEdge:
+        return SubGhzTxBlockedEdge;
     default:
         return SubGhzTxBlockedRegion;
     }
