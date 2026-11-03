@@ -120,10 +120,10 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 
 ## Vérifications de `slg-005`
 
-`slg-005` reprend `slg-004` avec deux changements. **Il n'a pas encore été installé sur un Flipper : rien de ce qui suit n'a tourné sur l'appareil.**
+`slg-005` reprend `slg-004` avec deux changements. Il tourne sur un vrai Flipper depuis le 3 novembre 2026, mais **son premier démarrage a planté, et la cause n'est pas trouvée**.
 
 - **Marge aux bords de bande :** une porteuse à moins de 12,5 kHz d'un bord est refusée, avec son propre message à l'écran, dans le journal et dans Radio Budget. L'airtime d'une émission reste compté sur toute la bande.
-- **Choix `Default` du pack :** il reste en place après un redémarrage.
+- **Choix `Default` du pack :** il doit rester en place après un redémarrage, ce qui n'a pas encore été vu sur l'appareil.
 
 **Sur le Mac :**
 - **Tests du module radio :** 2275 contrôles, 0 échec, avec ASan et UBSan. Ils couvrent les limites exactes de la marge, les 69 canaux LPD433 et la liste de fréquences par défaut, avec l'arrondi de la puce. 13 bugs injectés exprès dans ce code : les 13 détectés, dont un par la compilation.
@@ -131,20 +131,25 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 - **`./fbt lint` et `./fbt lint_py` :** aucune erreur.
 - **`./fbt fap_dist`, puis `./fbt updater_package` :** réussis, 210 pages de flash pour le firmware. Le paquet contient 227 apps et le pack Sillage, sans les ressources des tests unitaires. Lancées dans une même commande, ces deux étapes se sont gênées et ont échoué sur 3 copies vers `dist` : lance-les l'une après l'autre.
 
-**À vérifier sur l'appareil :**
-- `sillage_device_check.py --refusals`, qui demande 4 fréquences dans la marge à partir de `slg-005` et jamais avant, puisqu'elles émettraient vraiment
-- le message à l'écran, que personne n'a encore vu
-- le choix `Default` après un redémarrage
+**Sous `slg-005`, sans rien émettre :**
+- **Plantage au premier démarrage :** juste après l'installation, l'écran affichait « Flipper crashed and was rebooted » et « NULL pointer dereference ». L'appareil avait déjà redémarré seul. Ce texte est à une autre adresse dans `slg-004`, où il aurait donné un autre message : le plantage a donc eu lieu sous `slg-005`, avant le démarrage de 21:54:10. Aucun journal n'existe hors du port série UART, donc on ne sait pas quel code a planté. Le chemin du premier démarrage et la reconnexion Bluetooth de l'app Mac sont des pistes, sans preuve.
+- **Après ce plantage :** un redémarrage normal n'a pas ramené le message. Ce n'est qu'un seul essai, et rien ne dit que le plantage ne reviendra pas.
+- **Installation :** elle a pris environ 4 min 40. La version, l'API 88.5 et la région EU sont correctes. La sauvegarde de `/int` a réussi cette fois, et ses 11 fichiers ont gardé leur taille après l'installation.
+- **Refus radio :** `sillage_device_check.py --refusals` obtient 10 refus sur 10, dont 4 dans la marge. C'est la réponse du Flipper : rien n'a été mesuré à la réception.
+- **8 apps ouvertes puis fermées :** Bomberduck, Simon Says, NFC, 125 kHz RFID, Sub-GHz, iButton, Infrared et Momentum. Pas de redémarrage, et la mémoire libre reste stable autour de 120,6 Ko.
+- **Visuels :** l'animation Kelvin s'affiche comme prévu. Radio Budget affiche « Refused 868.54 MHz: too close to band edge », mais **le bouton OK recouvre les mots « band edge »**. Ce défaut n'est pas corrigé : il faudra un motif plus court.
+
+**Pas encore vérifié sous `slg-005` :** la reconnexion Bluetooth, le choix `Default` après un redémarrage, le message de marge dans Sub-GHz, le budget après un vrai redémarrage, le message du chargeur, et les tests unitaires listés sous `slg-003`.
 
 ## Vérifications de `slg-004`
 
-`slg-004` reprend `slg-003` et corrige la sortie de Bomberduck et de Simon Says. Il tourne sur un vrai Flipper depuis le 3 novembre 2026.
+`slg-004` reprend `slg-003` et corrige la sortie de Bomberduck et de Simon Says. Il a tourné sur un vrai Flipper le 3 novembre 2026, avant `slg-005`. Son écran était normal 21 min après le démarrage, mais un message de plantage avait pu être fermé entre-temps.
 
 **Sous `slg-004`, sans rien émettre :**
 - **Installation :** elle a pris environ 3 min 20. La version, l'API 88.5 et la région EU sont correctes, et les 11 fichiers de `/int` ont gardé leur taille, clés Bluetooth comprises. La sauvegarde de `/int` prévue juste avant a échoué à cause d'un bug du script : seule la taille des fichiers a pu être comparée.
 - **10 apps ouvertes puis fermées :** Bomberduck, Simon Says, Quadrastic, Doom, NFC, 125 kHz RFID, Sub-GHz, iButton, Infrared et Momentum. Pas de redémarrage, et la mémoire reste stable.
 - **Visuels :** l'animation Temps et le Passeport s'affichent comme prévu sur le vrai écran. Les autres visuels n'ont pas été regardés.
-- **Réglages sans pack :** ils passent au pack Sillage, parce qu'une valeur vide n'est pas relue. Pour la même raison, choisir `Default` dans le menu était perdu au redémarrage. C'est corrigé après `slg-004`, sans test sur l'appareil, et le correctif n'est pas encore dans un paquet.
+- **Réglages sans pack :** ils passent au pack Sillage, parce qu'une valeur vide n'est pas relue. Pour la même raison, choisir `Default` dans le menu était perdu au redémarrage. C'est corrigé dans `slg-005`, sans test sur l'appareil pour l'instant.
 
 - **Refus radio :** `sillage_device_check.py --refusals` obtient 6 refus sur 6, à 315 et 915 MHz et juste hors des quatre bords de bande. Le terminal affiche seulement le refus, sans annoncer d'émission avant.
 - **Bluetooth :** une session s'est rouverte après l'installation, sans que l'appareil connecté ait été identifié.

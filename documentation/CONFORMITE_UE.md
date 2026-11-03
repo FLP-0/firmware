@@ -58,6 +58,8 @@ Les tests unitaires sur l'appareil vérifient aussi les refus et coupent un vrai
 
 **Mesuré sur un Flipper avec `slg-002` :** le signal a été coupé après 35,555 s et 35,556 s sur deux passages, sous la limite légale de 36 s. Cette durée vient de l'horloge du firmware, pas d'un appareil de mesure radio. Le CLI refuse aussi d'émettre à 315 MHz, 433,049999 MHz, 868,8 MHz et 915 MHz.
 
-**Vu sur un Flipper avec `slg-004` :** `scripts/sillage_device_check.py --refusals` obtient 6 refus sur 6, à 315 et 915 MHz et juste hors des quatre bords de bande. À partir de `slg-005`, il demande aussi 4 fréquences dans la marge.
+**Vu sur un Flipper avec `slg-004` :** `scripts/sillage_device_check.py --refusals` obtient 6 refus sur 6, à 315 et 915 MHz et juste hors des quatre bords de bande. 
+
+**Vu sur un Flipper avec `slg-005` :** le même script obtient 10 refus sur 10, dont 4 dans la marge. C'est la réponse du Flipper : rien n'a été mesuré à la réception.
 
 L'émission autorisée n'a pas encore été testée à la réception.
