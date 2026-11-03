@@ -40,15 +40,27 @@ L'API du firmware est en version 88.5, contre 87.1 pour Momentum et 88.2 pour l'
   - RFID : écriture sur Hitag micro, effacement des T5577, saisie manuelle par code site et numéro, lecture HID
   - iButton : choix des types de blancs à essayer en écriture
 - **RogueMaster :** lecture des bobines Bambu dans NFC (plugin d'U-Zyn Chua, projet flipper-bambu).
+- **Unleashed et branche `dev` de l'officiel, repris pour `slg-003` :**
+  - Sub-GHz : les 6 tests qui échouaient (Linear Delta 3, Holtek, Marantec24, `subghz_test`), les tampons trop courts de CAME Atomo, Dooya, Power Smart, Somfy Keytis et Somfy Telis, le rejet des faux positifs Ansonic et la lecture CAME TWEE
+  - stockage : correctifs FatFs R0.12c, dont les fichiers vides sur une carte exFAT fragmentée
+  - NFC : refus des lectures et écritures Ultralight au numéro de page maximal
+  - RFID : durées de capture exactes, lecture FDX-B, noms longs, 992 octets de flash gagnés
+  - interface : un écran masqué ne redessine plus par-dessus celui du dessus, écran de réussite iButton
+  - noyau : lecture des décimaux sans `strtod`, 7424 octets de flash gagnés
 
 ## Ce qui est propre à Sillage
 
 - **Verrou radio dans le noyau :** fréquence, temps d'émission par bande, puissance, CC1101 externe en réception seule, codes tournants en lecture seule. Le détail et ses limites sont dans [`documentation/CONFORMITE_UE.md`](documentation/CONFORMITE_UE.md).
+- **Budget radio qui survit au redémarrage :** depuis `slg-003`, voir [`documentation/CONFORMITE_UE.md`](documentation/CONFORMITE_UE.md).
 - **Budget radio :** temps restant par bande et dernier refus, dans le menu `Momentum > Protocols > Radio Budget` et sur une page du Passeport (gauche et droite).
 - **Refus expliqués :** Sub-GHz indique la cause (fréquence, budget et attente en minutes, module externe, code tournant).
 - **Journal d'émission :** désactivé par défaut, `Sub-GHz > Radio Settings > TX Journal`. Il écrit la date, la fréquence, la durée et le résultat dans `/ext/subghz/tx_journal.log`, avec rotation à 64 Ko.
 - **Mention légale :** premier écran de `Settings > About`.
-- **Identité :** origine `Sillage`, versions `slg-001`, `slg-002`… Les chemins internes Momentum et l'app de réglages ne changent pas, pour garder ta carte SD et tes Asset Packs.
+- **Identité visuelle :** un pack `Sillage`, des écrans de démarrage et de mise à jour, tous dessinés par `scripts/sillage_art.py`. La charte est dans [`documentation/DIRECTION_ARTISTIQUE.md`](documentation/DIRECTION_ARTISTIQUE.md).
+- **Appairages protégés :** seule l'instance liée au tampon de la pile Bluetooth peut effacer les appairages. La suite `bt` utilise son propre tampon, et ne devrait donc plus les effacer.
+- **`loader open` :** indique quand une app attend une réponse sur l'appareil, au lieu de sembler bloqué.
+- **Outils :** `scripts/sillage_device_check.py` lit l'état de l'appareil sans rien émettre, et `scripts/sillage_screen.py` enregistre son écran en PNG.
+- **Nom :** origine `Sillage`, versions `slg-001`, `slg-002`… Les chemins internes Momentum et l'app de réglages ne changent pas, pour garder ta carte SD et tes Asset Packs.
 - **Vérifications :** `scripts/sillage_host_tests.sh`, `scripts/sillage_audit.py` et de nouveaux tests unitaires Sub-GHz.
 
 ## Ce qui a été retiré, et pourquoi
@@ -105,6 +117,27 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 - **Signaux hors bande :** un fichier sauvegardé hors des bandes UE s'ouvre, seul l'envoi est refusé.
 - **Passeport :** une page d'origine (budget radio, version) remplace celui de RogueMaster.
 - **Usurpation :** la scène Spoof de Momentum n'avait pas d'écran MAC ou numéro de série à retirer.
+
+## Vérifications de `slg-003`
+
+`slg-003` ajoute 14 correctifs d'Unleashed, dont 4 viennent aussi de l'officiel, le budget radio qui survit au redémarrage, les protections listées plus haut et l'identité visuelle. **Il n'a pas encore été installé sur un Flipper : rien de ce qui suit n'a tourné sur l'appareil.**
+
+**Sur le Mac :**
+- **Tests du module radio :** 2164 contrôles, 0 échec, avec ASan et UBSan. 21 nouveaux contrôles couvrent le budget sauvegardé. 5 bugs injectés exprès dans ce code : les 5 détectés, après avoir renforcé le test des registres vides qui en laissait passer un.
+- **Audit statique :** tous les contrôles passent.
+- **`./fbt fap_dist` et `./fbt updater_package` :** réussis, 210 pages de flash utilisées pour le firmware.
+- **`./fbt lint` et `./fbt lint_py` :** aucune erreur.
+- **Visuels :** le script donne des fichiers identiques d'une exécution à l'autre, et les 25 icônes ont les dimensions attendues. Ils n'ont été regardés que sur des aperçus, pas sur l'écran.
+
+**À vérifier sur l'appareil :**
+- les 4 échecs de la suite `subghz` : le correctif d'Unleashed doit les corriger, mais `TEST_RANDOM_COUNT_PARSE` reste à 328 tant qu'il n'est pas mesuré
+- la fuite de 2376 octets de la suite `rpc`, dont l'origine n'est toujours pas trouvée
+- le budget après un vrai redémarrage
+- la suite `bt` : sauvegarde d'abord `/int/.bt.keys`, le correctif n'ayant jamais tourné
+- les visuels à l'écran, en particulier les zones où l'écran écrit par-dessus une icône
+- ce qui restait déjà à faire pour `slg-002`, listé ci-dessous
+
+**Limite connue :** les correctifs repris ont été choisis un par un. D'autres commits d'Unleashed restent à examiner, notamment `1804b3982` (mémoire Sub-GHz), `b73694423` (liste des apps du chargeur), `a23fea874` (navigateur de fichiers) et `ad3d55bac`, `3fb1d5172` (FeliCa).
 
 ## Vérifications de `slg-002`
 
@@ -163,9 +196,9 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 - le renommage RPC d'un nom vide attend `ERROR_STORAGE_NOT_EXIST`
 - le test de `DialogsFileBrowserOptions` attend 32 octets au lieu de 28
 - le test infrarouge lit `projectors.ir`, avec les signaux Play et Pause
-- `linear_delta3.sub` déclare `Repeat: 10`
+- `linear_delta3.sub` déclarait `Repeat: 10`, retiré dans `slg-003` avec le vrai correctif du décodeur
 
-**Paquets :** `releases/slg-002/` contient le firmware installé, le firmware de test et leurs empreintes dans `SHA256SUMS`. Le firmware de test ne sert qu'aux tests : ne le garde pas installé.
+**Paquets :** `releases/slg-002/` contient ce firmware, le firmware de test et leurs empreintes dans `SHA256SUMS`. Le firmware de test ne sert qu'aux tests : ne le garde pas installé.
 
 ## Crédits
 

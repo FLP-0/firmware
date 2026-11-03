@@ -180,6 +180,26 @@ def check_hal():
     check("no other code switches the chip to TX", not extra, ", ".join(extra))
 
 
+def check_restart():
+    hal = read("targets/f7/furi_hal/furi_hal_subghz.c")
+    keys = read("applications/services/bt/bt_service/bt_keys_storage.c")
+
+    check(
+        "airtime record is saved each time it is charged",
+        "furi_hal_subghz_policy_save(now_ms)"
+        in function_body(hal, "furi_hal_subghz_policy_settle"),
+    )
+    check(
+        "airtime record is restored at startup",
+        "furi_hal_subghz_policy_restore()"
+        in function_body(hal, "furi_hal_subghz_init"),
+    )
+    check(
+        "only the stack's own key storage can clear the pairings",
+        "holds_stack_buff" in function_body(keys, "bt_keys_storage_delete"),
+    )
+
+
 def check_external_radio():
     driver = read("applications/drivers/subghz/cc1101_ext/cc1101_ext.c")
     check(
@@ -287,6 +307,11 @@ def check_identity():
     check("upstream AGENTS.md is kept", (ROOT / "AGENTS.md").is_file())
     check("modification notice exists", "GPL-3.0" in read("SILLAGE.md"))
     check(
+        "the identity's pack is the default",
+        '.asset_pack = "Sillage"' in read("lib/momentum/settings.c")
+        and (ROOT / "assets/packs/Sillage/Anims/manifest.txt").exists(),
+    )
+    check(
         "legal notice is on the device",
         "about_screen_sillage" in read("applications/settings/about/about.c"),
     )
@@ -296,6 +321,7 @@ def main():
     for section in (
         check_apps,
         check_hal,
+        check_restart,
         check_external_radio,
         check_region,
         check_rolling_codes,
