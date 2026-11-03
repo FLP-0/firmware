@@ -85,7 +85,9 @@ void* subghz_protocol_encoder_linear_delta3_alloc(SubGhzEnvironment* environment
     instance->base.protocol = &subghz_protocol_linear_delta3;
     instance->generic.protocol_name = instance->base.protocol->name;
 
-    instance->encoder.repeat = 3;
+    // 4, not 3: the first frame is spent finding the header and the decoder needs two
+    // identical keys after it, so three left a receiver with nothing to confirm against
+    instance->encoder.repeat = 4;
     instance->encoder.size_upload = 16;
     instance->encoder.upload = malloc(instance->encoder.size_upload * sizeof(LevelDuration));
     instance->encoder.is_running = false;
@@ -276,6 +278,11 @@ void subghz_protocol_decoder_linear_delta3_feed(void* context, bool level, uint3
                     }
                     instance->decoder.parser_step = LinearDecoderStepSaveDuration;
                     instance->last_data = instance->decoder.decode_data;
+                    // This branch skips LinearDecoderStepReset, the only other place these are
+                    // cleared, so the count drifted past 8 and resyncing from there cost two
+                    // more frames than the encoder sends
+                    instance->decoder.decode_data = 0;
+                    instance->decoder.decode_count_bit = 0;
                 }
                 break;
             }
