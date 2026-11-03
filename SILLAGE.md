@@ -133,12 +133,26 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 - **Réception :** `subghz rx` écoute à 315 MHz.
 - **Apps ouvertes et fermées :** Sub-GHz, NFC, RFID 125 kHz, Infrarouge, iButton, GPIO, MFKey, NFC Magic, Momentum, Passeport et Bad KB. Ouvrir une app ne prouve pas que ses fonctions marchent.
 - **Défaut connu :** `subghz tx` affiche `Transmitting at…` avant d'afficher le refus. Aucun signal ne part : `furi_hal_subghz_start_async_tx()` refuse avant d'activer l'émission.
+- **Apps sur la carte :** les 227 FAP du paquet sont présentes, plus 5 FAP installées avant le flash. Le plugin Bambu est là, et les fichiers des tests unitaires sont partis.
+- **Données, comparées à la sauvegarde sur 1244 fichiers :**
+  - 1076 sont identiques.
+  - 116 ont été remplacés par le paquet. Sauf `Manifest`, aucun n'avait été modifié par l'utilisateur.
+  - 30 fichiers de l'ancien firmware sont absents. Une partie a changé de nom ou de dossier, comme les démos BadUSB et les scripts JS.
+  - 18 assets NFC et MFKey ont changé, ce qui correspond à leur extraction à l'ouverture des apps.
+  - `.dolphin.state` a changé, mais le compteur d'expérience reste à 2021.
+  - `.bt.keys` a changé : voir ci-dessous.
+
+**Problèmes trouvés sur l'appareil :**
+- **Appairages Bluetooth effacés :** `.bt.keys` est passé de 448 à 44 octets. La cause probable est la suite `bt` des tests unitaires. `bt_test_delete_generates_new_keys_and_not_legacy` appelle `bt_keys_storage_delete()`, qui efface la vraie base d'appairage de la puce, même quand le test vise son propre fichier. Ce test vient de l'officiel (`0d5beedb0`, #4240). La date du changement n'a pas pu être contrôlée.
+- **CLI bloqué :** il ne répond plus depuis l'ouverture des 5 FAP installées avant le flash, compilées pour un autre firmware. On ne sait ni laquelle est en cause, ni si l'appareil lui-même est figé.
 
 **Pas encore fait :**
 - émission autorisée à 433,92 MHz, refus d'un code tournant et refus sur CC1101 externe
 - lectures NFC et RFID avec de vraies cartes, Bluetooth, BadUSB, U2F, Asset Packs et `mtp`
 - écrans du budget radio, du Passeport et des refus, vérifiés à l'œil
 - puissance rayonnée, faute d'appareil de mesure
+
+**Attention :** ne lance pas la suite `bt` sur un Flipper dont tu veux garder les appairages Bluetooth. Lance les suites une par une, sans `bt`, ou sauvegarde `/int/.bt.keys` avant.
 
 **Firmware de test :** il ne compilait plus chez Momentum. Le runner a été corrigé et la suite JS est retirée (JS y est devenu une FAP). Le lancement automatique au démarrage de Momentum est retiré, car il consommait le budget radio et attendait des réponses à des boîtes de dialogue. Cinq tests de décodage restent désactivés : Solight TE44, Bresser 3CH v0 et v1, Vauno EN8822C et Acurite 592TXR.
 
