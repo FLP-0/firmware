@@ -120,13 +120,13 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 
 ## Vérifications de `slg-007`
 
-`slg-007` reprend `slg-006` pour aider à trouver le plantage de `slg-005`. **Il ne le corrige pas, et il n'a pas encore été installé : rien de ce qui suit n'a tourné sur l'appareil.**
+`slg-007` reprend `slg-006` pour aider à trouver le plantage de `slg-005`. Il tourne sur un vrai Flipper depuis le 3 novembre 2026. **Il ne corrige pas ce plantage, dont la cause reste inconnue.**
 
 - **Adresse du plantage :** le firmware garde l'adresse du code fautif (PC), l'adresse de retour (LR), les 4 premières lettres du thread et le temps depuis le démarrage, dans 4 registres RTC qui survivent au redémarrage.
 - **Écran de plantage :** il affiche ces valeurs, et son titre passe à une ligne, « Flipper crashed », pour leur laisser la place.
 - **`device_info` :** il garde ces valeurs après la fermeture de l'écran, sous `firmware_fault_pc`, `_lr`, `_thread` et `_uptime`. `sillage_device_check.py` les affiche.
 - **Radio Budget :** un refus tient sur une ligne, comme `Refused 868.54: band edge`, et ne passe plus sous le bouton OK. Tous les motifs étaient assez longs pour l'atteindre.
-- **Crash Test :** cette app de debug gagne un plantage `NULL pointer`, pour vérifier l'enregistrement. Elle n'est pas dans le paquet.
+- **Crash Test :** cette app de debug gagne un plantage `NULL pointer`, dans le `strlen` du firmware, pour vérifier l'enregistrement. Elle n'est pas dans le paquet, et ce test a été corrigé après le tag `slg-007` sans toucher au paquet.
 
 Pour retrouver le code à partir des adresses de l'écran, avec la version qui a planté :
 
@@ -146,21 +146,26 @@ Le dossier de `releases/` contient le fichier ELF nécessaire, à partir de `slg
 - **Compilation :** le firmware fait 210 pages de flash.
 - **Tests et audit :** les 2275 contrôles du module radio et l'audit statique passent. `./fbt lint` ne signale rien.
 - **`./fbt lint_py` :** il échoue uniquement sur le format de `scripts/sillage_art.py`, arrivé avec `slg-006`.
-- **Code généré :** relu au désassembleur. L'entrée des 4 gestionnaires de faute choisit la bonne pile, et le PC et le LR sont lus aux bons décalages. Le fonctionnement réel n'est pas testé.
-- **Écrans :** un aperçu dessiné avec les vraies polices montre 3 lignes qui tiennent, la plus large à 119 pixels. Il faut les voir sur l'écran. Un message trop long pour une ligne, avec PC et thread, touchera le titre de 3 pixels.
+- **Code généré :** relu au désassembleur. L'entrée des 4 gestionnaires de faute choisit la bonne pile, et le PC et le LR sont lus aux bons décalages.
+- **Écrans :** un aperçu dessiné avec les vraies polices montre 3 lignes qui tiennent, la plus large à 119 pixels. D'après le calcul, un message trop long pour une ligne, avec PC et thread, touchera le titre de 3 pixels.
 
-**À vérifier sur l'appareil :**
-- l'installation et le rendu des animations de `slg-006`
-- un plantage volontaire avec Crash Test : message, adresses, thread et temps à l'écran, puis dans `device_info`
-- `sillage_crash.py` sur une adresse venue d'un vrai plantage
-- le message de refus dans Radio Budget
+**Sous `slg-007` :**
+- **Installation :** elle a pris environ 4 min 30. La version, l'API 88.5 et la région EU sont correctes. La sauvegarde de `/int` a été comparée à l'appareil au md5, et ses 11 fichiers ont gardé leur taille après l'installation.
+- **Premier démarrage :** aucun plantage enregistré, contrairement à `slg-005`. Ce n'est qu'un seul essai.
+- **Vraie faute `NULL pointer` :** l'écran affiche `PC 0808032E LR 2000C1ED` et `Cras, 110 s after boot`. Le PC tombe dans `strlen` (`0808032C` à `0808033C` dans l'ELF), le LR dans l'app, et le temps correspond à l'horloge. `sillage_crash.py` nomme `strlen`, sans numéro de ligne. Les valeurs restent dans `device_info` une fois l'écran fermé.
+- **`furi_crash` :** mon premier essai a raté, car le compilateur avait retiré l'appel à `strlen` : l'app est tombée sur son message d'échec. Il a au moins vérifié ce chemin, avec `PC 2000DC2E`, sans LR. Le texte de ce message étant en RAM, l'écran affiche « Check serial logs ». Le Flipper a donc redémarré deux fois au lieu d'une.
+- **Refus radio :** `sillage_device_check.py --refusals` obtient 10 refus sur 10, dont 4 dans la marge. Le budget reste à 359/359 s et 35/35 s. C'est la réponse du Flipper : rien n'a été mesuré à la réception.
+- **8 apps ouvertes puis fermées :** Bomberduck, Simon Says, NFC, 125 kHz RFID, Sub-GHz, iButton, Infrared et Momentum, sans redémarrage. La mémoire libre reste autour de 122 Ko. Après le dernier plantage, elle est à 116 Ko, cause non cherchée.
+- **Écrans :** Radio Budget affiche `Refused 868.54: band edge` au-dessus du bouton OK, et l'écran de plantage tient comme prévu. Trois écrans d'accueil capturés sont corrects, dont Kelvin et Banc. Les autres animations et leur fluidité n'ont pas été vues.
+
+**Pas encore vérifié sous `slg-007` :** la reconnexion Bluetooth, le choix `Default` après un redémarrage, le message de marge dans Sub-GHz, le budget après un vrai redémarrage, le message du chargeur, les tests unitaires, et l'enregistrement pour une HardFault, une BusFault, une UsageFault ou un débordement de pile. Un redémarrage qui ne passe pas par un plantage, comme celui du garde-fou de l'horloge HSE, n'enregistre rien.
 
 ## Vérifications de `slg-006`
 
 `slg-006` reprend `slg-005` et ne change que les visuels : 4 animations d'accueil ajoutées (Ronds, Écoute, Bouée, Abysse) et 5 améliorées. Le code du firmware ne change pas, donc **le plantage au premier démarrage de `slg-005` n'est pas corrigé**.
 
 - **Sur le Mac :** le paquet compile et contient les 9 animations, et l'audit passe. Les boucles n'ont pas de saut anormal, d'après l'écart entre images.
-- **Pas encore vérifié :** l'installation sur un vrai Flipper, le rendu sur l'écran et la fluidité.
+- **Sur un vrai Flipper :** ces animations ont été installées avec `slg-007`. La plupart et leur fluidité n'ont pas encore été vues.
 
 ## Vérifications de `slg-005`
 
@@ -178,10 +183,11 @@ Le dossier de `releases/` contient le fichier ELF nécessaire, à partir de `slg
 **Sous `slg-005`, sans rien émettre :**
 - **Plantage au premier démarrage :** juste après l'installation, l'écran affichait « Flipper crashed and was rebooted » et « NULL pointer dereference ». L'appareil avait déjà redémarré seul. Ce texte est à une autre adresse dans `slg-004`, où il aurait donné un autre message : le plantage a donc eu lieu sous `slg-005`, avant le démarrage de 21:54:10. Aucun journal n'existe hors du port série UART, donc on ne sait pas quel code a planté. Le chemin du premier démarrage et la reconnexion Bluetooth de l'app Mac sont des pistes, sans preuve. Entre `slg-004` et `slg-005`, le firmware ne change que le contrôle d'émission, des textes et le menu du pack, et aucun appel de ce code n'a été trouvé au démarrage. Un bug plus ancien et intermittent est donc probable, là aussi sans preuve.
 - **Après ce plantage :** un redémarrage normal n'a pas ramené le message. Ce n'est qu'un seul essai, et rien ne dit que le plantage ne reviendra pas.
+- **Redémarrage non expliqué :** vers 22h14, le Flipper a redémarré sans qu'aucun script ne le demande. Son écran était normal à 22h29. On ne sait pas si c'était un geste à la main, un plantage dont le message a été fermé, ou autre chose.
 - **Installation :** elle a pris environ 4 min 40. La version, l'API 88.5 et la région EU sont correctes. La sauvegarde de `/int` a réussi cette fois, et ses 11 fichiers ont gardé leur taille après l'installation.
 - **Refus radio :** `sillage_device_check.py --refusals` obtient 10 refus sur 10, dont 4 dans la marge. C'est la réponse du Flipper : rien n'a été mesuré à la réception.
 - **8 apps ouvertes puis fermées :** Bomberduck, Simon Says, NFC, 125 kHz RFID, Sub-GHz, iButton, Infrared et Momentum. Pas de redémarrage, et la mémoire libre reste stable autour de 120,6 Ko.
-- **Visuels :** l'animation Kelvin s'affiche comme prévu. Radio Budget affiche « Refused 868.54 MHz: too close to band edge », mais **le bouton OK recouvre les mots « band edge »**. C'est corrigé dans `slg-007`, sans test sur l'appareil pour l'instant.
+- **Visuels :** l'animation Kelvin s'affiche comme prévu. Radio Budget affiche « Refused 868.54 MHz: too close to band edge », mais **le bouton OK recouvre les mots « band edge »**. C'est corrigé dans `slg-007`.
 
 **Pas encore vérifié sous `slg-005` :** la reconnexion Bluetooth, le choix `Default` après un redémarrage, le message de marge dans Sub-GHz, le budget après un vrai redémarrage, le message du chargeur, et les tests unitaires listés sous `slg-003`.
 

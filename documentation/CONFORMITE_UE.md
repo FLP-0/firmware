@@ -60,6 +60,6 @@ Les tests unitaires sur l'appareil vérifient aussi les refus et coupent un vrai
 
 **Vu sur un Flipper avec `slg-004` :** `scripts/sillage_device_check.py --refusals` obtient 6 refus sur 6, à 315 et 915 MHz et juste hors des quatre bords de bande. 
 
-**Vu sur un Flipper avec `slg-005` :** le même script obtient 10 refus sur 10, dont 4 dans la marge. C'est la réponse du Flipper : rien n'a été mesuré à la réception.
+**Vu sur un Flipper avec `slg-005`, puis `slg-007` :** le même script obtient chaque fois 10 refus sur 10, dont 4 dans la marge. C'est la réponse du Flipper : rien n'a été mesuré à la réception.
 
 L'émission autorisée n'a pas encore été testée à la réception.
