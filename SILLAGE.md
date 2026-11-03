@@ -120,7 +120,17 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 
 ## Vérifications de `slg-004`
 
-`slg-004` reprend `slg-003` et corrige la sortie de Bomberduck et de Simon Says. **Il n'a pas encore été installé sur un Flipper.** Les résultats ci-dessous viennent d'un Flipper sous `slg-002`, dont les apps sont celles de `slg-002`, sauf les deux versions corrigées, envoyées à part.
+`slg-004` reprend `slg-003` et corrige la sortie de Bomberduck et de Simon Says. Il tourne sur un vrai Flipper depuis le 3 novembre 2026.
+
+**Sous `slg-004`, sans rien émettre :**
+- **Installation :** elle a pris environ 3 min 20. La version, l'API 88.5 et la région EU sont correctes, et les 11 fichiers de `/int` ont gardé leur taille, clés Bluetooth comprises. La sauvegarde de `/int` prévue juste avant a échoué à cause d'un bug du script : seule la taille des fichiers a pu être comparée.
+- **10 apps ouvertes puis fermées :** Bomberduck, Simon Says, Quadrastic, Doom, NFC, 125 kHz RFID, Sub-GHz, iButton, Infrared et Momentum. Pas de redémarrage, et la mémoire reste stable.
+- **Visuels :** l'animation Temps et le Passeport s'affichent comme prévu sur le vrai écran. Les autres visuels n'ont pas été regardés.
+- **Réglages sans pack :** ils passent au pack Sillage, parce qu'une valeur vide n'est pas relue. Pour la même raison, choisir `Default` dans le menu était perdu au redémarrage. C'est corrigé après `slg-004`, sans test sur l'appareil, et le correctif n'est pas encore dans un paquet.
+
+**Pas encore vérifié sous `slg-004` :** la reconnexion Bluetooth du Mac, le message du chargeur, le budget après un vrai redémarrage, et les tests unitaires listés sous `slg-003`.
+
+**Sous `slg-002`, avant l'installation :** les apps sont celles de `slg-002`, sauf les deux versions corrigées, envoyées à part.
 
 **70 apps qui n'émettent pas, ouvertes puis fermées par le port série :**
 - **68 apps :** elles s'ouvrent et se ferment, sans redémarrage ni perte de plus de 512 octets de mémoire. Ce test ne les utilise pas : il vérifie seulement qu'elles se chargent et se quittent.
@@ -136,7 +146,7 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 
 ## Vérifications de `slg-003`
 
-`slg-003` ajoute 14 correctifs d'Unleashed, dont 4 viennent aussi de l'officiel, le budget radio qui survit au redémarrage, les protections listées plus haut et l'identité visuelle. **Il n'a pas encore été installé sur un Flipper : rien de ce qui suit n'a tourné sur l'appareil.**
+`slg-003` ajoute 14 correctifs d'Unleashed, dont 4 viennent aussi de l'officiel, le budget radio qui survit au redémarrage, les protections listées plus haut et l'identité visuelle. Il n'a pas été installé tel quel : ce qui a tourné sur l'appareil est noté sous `slg-004`.
 
 **Sur le Mac :**
 - **Tests du module radio :** 2164 contrôles, 0 échec, avec ASan et UBSan. 21 nouveaux contrôles couvrent le budget sauvegardé. 5 bugs injectés exprès dans ce code : les 5 détectés, après avoir renforcé le test des registres vides qui en laissait passer un.

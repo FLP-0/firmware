@@ -4,7 +4,7 @@
 
 Un firmware pour Flipper Zero, basé sur Momentum, avec une émission radio limitée aux règles européennes directement dans le noyau.
 
-**État :** `slg-002` tourne sur un vrai Flipper et 28 suites de tests unitaires sur 29 y passent. `slg-004` compile et passe les tests sur Mac, mais n'a pas encore été installé. Aucun signal autorisé n'a encore été vérifié à la réception, et les échecs connus sont dans [`SILLAGE.md`](SILLAGE.md). Fais une sauvegarde avant de l'installer. Sillage n'est ni certifié, ni affilié à Flipper Devices ou à Momentum.
+**État :** `slg-004` tourne sur un vrai Flipper. Les tests unitaires n'y ont pas encore tourné : sous `slg-002`, 28 suites sur 29 passaient. Aucun signal autorisé n'a encore été vérifié à la réception, et les échecs connus sont dans [`SILLAGE.md`](SILLAGE.md). Fais une sauvegarde avant de l'installer. Sillage n'est ni certifié, ni affilié à Flipper Devices ou à Momentum.
 
 ## Ce qu'il apporte
 

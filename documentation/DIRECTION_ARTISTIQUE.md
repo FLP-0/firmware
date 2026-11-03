@@ -83,7 +83,7 @@ Les polices sont Pixelify Sans pour les titres, IBM Plex Sans pour le texte et I
 
 ## Ce qui est couvert
 
-- **Le pack `Sillage` :** 5 animations, 25 icônes et l'animation de passage de niveau. C'est le pack par défaut d'une nouvelle installation. Si tes réglages en nomment déjà un autre, ils le gardent : le choix se fait dans Momentum > Interface > Graphics > Asset Pack.
+- **Le pack `Sillage` :** 5 animations, 25 icônes et l'animation de passage de niveau. C'est le pack par défaut d'une nouvelle installation et de réglages qui n'en nomment aucun. Si tes réglages en nomment déjà un autre, ils le gardent : le choix se fait dans Momentum > Interface > Graphics > Asset Pack.
 - **Toujours présent :** les diapositives de premier démarrage, l'écran de fin de mise à jour, le logo de l'écran de mise à jour et le fond du Passeport.
 
 Ne changent pas :
