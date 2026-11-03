@@ -1,5 +1,7 @@
 # Sillage
 
+![Sillage](documentation/da/banner.png)
+
 Un firmware pour Flipper Zero, basé sur Momentum, avec une émission radio limitée aux règles européennes directement dans le noyau.
 
 **État :** `slg-002` tourne sur un vrai Flipper et 28 suites de tests unitaires sur 29 y passent. L'émission autorisée n'a pas encore été testée, et les échecs connus sont dans [`SILLAGE.md`](SILLAGE.md). Fais une sauvegarde avant de l'installer. Sillage n'est ni certifié, ni affilié à Flipper Devices ou à Momentum.

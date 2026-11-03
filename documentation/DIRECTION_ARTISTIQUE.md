@@ -1,0 +1,108 @@
+# Direction artistique de Sillage
+
+![Sillage](da/banner.png)
+
+## L'idée
+
+Un sillage est ce qu'un passage laisse derrière lui, et il s'efface. Sillage fait la même chose avec la radio : ce que le Flipper émet est compté, reste en mémoire une heure, puis disparaît.
+
+Tout le visuel vient de là : une ligne qui s'ouvre et s'efface.
+
+## Le motif
+
+**La pente 1:3.** Un sillage s'ouvre d'environ 19,5°, quelle que soit la vitesse : c'est l'angle de Kelvin. Sur une grille de pixels, cela donne un pixel de côté pour trois de long. Toutes les diagonales de l'identité suivent cette pente : le sillage, le logo et le cisaillement du nom.
+
+**La trame qui s'efface.** L'écran n'a pas de gris. Une trame de Bayer 4×4 en tient lieu, et elle a un sens : ce qui est tramé est de l'eau, ou quelque chose qui s'efface avec le temps. Elle ne sert pas de décor.
+
+**L'aileron.** C'est la seule figure récurrente. Il n'a ni visage, ni nom, ni expression. Quand un écran doit dire une humeur, c'est la mer qui change : calme et soleil, houle, pluie. Le Passeport le montre bien.
+
+## Le nom et le logo
+
+| | |
+|---|---|
+| ![Nom](da/wordmark.png) | **Le nom.** Capitales cisaillées à 1:3. Le A n'a pas de barre : c'est le chevron du sillage vu de la proue. |
+| ![Logo](da/mark_32.png) | **Le logo.** L'aileron à la pointe de son sillage, en 32 et 16 pixels. |
+
+- Sous 10 pixels de haut, le nom passe en petites lettres droites, sans cisaillement : le biais les rendrait illisibles.
+- Le logo ne se déforme pas, ne se retourne pas et ne reçoit ni contour ni ombre. L'aileron avance toujours vers la droite.
+- Le dauphin de Flipper, ses personnages et ceux d'autres œuvres n'entrent pas dans cette identité.
+
+## L'écran
+
+L'écran fait 128×64 pixels, en noir sur un rétroéclairage orange. Il n'y a pas d'autre couleur.
+
+- **Angles :** toujours coupés, jamais droits. Le cadre double de `frame2()` sert aux cartes et aux cadres.
+- **Polices :** celles du firmware, `helvB08` pour les titres et `haxrcorp4089` pour le reste. Le pack ne les remplace pas, pour que rien ne perde en lisibilité. Les diapositives les réutilisent lettre pour lettre.
+- **Langue :** l'anglais à l'écran, comme le reste de l'interface. Le français dans la documentation.
+- **Icônes :** chacune garde les dimensions de celle qu'elle remplace et laisse libre la zone où l'écran écrit son texte.
+- **La jauge :** une rangée de chevrons indique le temps d'émission. Ceux qui sont passés s'effacent en trame.
+
+## Le ton
+
+Court et factuel. Un message dit ce qui se passe, pourquoi, et quand cela se débloque.
+
+| À l'écran | Pourquoi |
+|---|---|
+| `Outside EU bands` | La cause, sans reproche |
+| `Airtime used up` | Les mots de la réglementation, simplifiés |
+| `Rolling code: receive only` | Ce qui reste possible |
+
+Pas de blague de pirate, de tête de mort, d'argot ou d'emoji. Sillage est un outil d'audit de son propre matériel, et son visuel le dit. La documentation tutoie et reste en français.
+
+## Les animations
+
+| | |
+|---|---|
+| ![Kelvin](da/Sillage_Kelvin_128x64.gif) | **Kelvin.** L'aileron traverse l'écran. Le sillage s'ouvre, puis se dissout. |
+| ![Houle](da/Sillage_Houle_128x64.gif) | **Houle.** Trois plans de vagues sous un croissant de lune. |
+| ![Phare](da/Sillage_Phare_128x64.gif) | **Phare.** Le faisceau balaie la nuit. C'est le seul écran à fond noir. |
+| ![Temps](da/Sillage_Temps_128x64.gif) | **Temps.** Un mât émet, la jauge se remplit, puis tout s'efface. C'est le budget radio. |
+| ![Banc](da/Sillage_Banc_128x64.gif) | **Banc.** Sous la surface, des poissons, des algues et des bulles. |
+
+Les règles :
+
+- 6 à 8 images par seconde, 30 à 40 images.
+- Une boucle sans saut : chaque plan fait un nombre entier de cycles.
+- Une seule idée par animation, sans texte ni bulle.
+
+## Hors de l'appareil
+
+Ces couleurs servent à la documentation et aux pages web, jamais à l'écran.
+
+| Nom | Clair | Sombre | Usage |
+|---|---|---|---|
+| Écume / Abysse | `#F4EFE6` | `#0D1418` | Fond |
+| Encre | `#12181C` | `#F4EFE6` | Texte |
+| Brume | `#4C5459` | `#A7B0B5` | Texte secondaire |
+| Signal | `#FF8200` | `#FF8200` | Grands aplats, avec le texte `#140E08` |
+| Signal texte | `#9A4800` | `#FF9A2E` | Liens et accents en texte |
+| Houle | `#0F5E66` | `#5CC2CC` | Second accent |
+| Refus | `#A8201A` | `#FF8A7A` | Un refus, toujours avec son motif écrit |
+
+Les polices sont Pixelify Sans pour les titres, IBM Plex Sans pour le texte et IBM Plex Mono pour le code et les valeurs. Les angles restent carrés, sans dégradé ni ombre.
+
+## Ce qui est couvert
+
+- **Le pack `Sillage` :** 5 animations, 25 icônes et l'animation de passage de niveau. C'est le pack par défaut d'une nouvelle installation. Si tes réglages en nomment déjà un autre, ils le gardent : le choix se fait dans Momentum > Interface > Graphics > Asset Pack.
+- **Toujours présent :** les diapositives de premier démarrage, l'écran de fin de mise à jour, le logo de l'écran de mise à jour et le fond du Passeport.
+
+Ne changent pas :
+
+- les diapositives `first_start` et le dauphin de l'officiel, qui restent celui de Flipper quand aucun pack n'est choisi
+- les icônes du menu principal
+- les packs `Momentum` et `WatchDogs`, toujours disponibles
+- le nom de l'app Momentum et de ses réglages
+
+## Modifier un visuel
+
+Tout est dessiné par `scripts/sillage_art.py`. Ne retouche pas les PNG à la main : le script les réécrit. Le résultat est identique d'une exécution à l'autre.
+
+```bash
+toolchain/arm64-darwin/bin/python3.11 scripts/sillage_art.py
+```
+
+```bash
+toolchain/arm64-darwin/bin/python3.11 scripts/sillage_art.py --preview documentation/da
+```
+
+La première commande réécrit les visuels du firmware. La seconde refait les images de ce document.

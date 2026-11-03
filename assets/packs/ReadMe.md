@@ -1,5 +1,7 @@
 # Pre-included Asset Packs
 
+- **`Sillage`** - The default look of this firmware, drawn from code by `scripts/sillage_art.py`, with Claude. Its rules are in `documentation/DIRECTION_ARTISTIQUE.md`. Original work, under the license of this repository.
+
 - **`Momentum`** - Credits:
   - [Kuronons](https://github.com/Kuronons) for the [desktop animations](https://github.com/Kuronons/FZ_graphics/tree/main/Animations/Custom_Firmwares)
   - [Kuronons](https://github.com/Kuronons) for the [passport portraits](https://github.com/Kuronons/FZ_graphics/tree/main/Passport%20profile%20pictures)
