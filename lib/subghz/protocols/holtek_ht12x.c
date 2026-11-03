@@ -53,8 +53,6 @@ typedef enum {
     Holtek_HT12XDecoderStepCheckDuration,
 } Holtek_HT12XDecoderStep;
 
-static void subghz_protocol_decoder_holtek_th12x_reset(void* context);
-
 const SubGhzProtocolDecoder subghz_protocol_holtek_th12x_decoder = {
     .alloc = subghz_protocol_decoder_holtek_th12x_alloc,
     .free = subghz_protocol_decoder_holtek_th12x_free,
@@ -227,12 +225,6 @@ void subghz_protocol_decoder_holtek_th12x_free(void* context) {
 }
 
 void subghz_protocol_decoder_holtek_th12x_reset(void* context) {
-    furi_assert(context);
-    SubGhzProtocolDecoderHoltek_HT12X* instance = context;
-    instance->decoder.parser_step = Holtek_HT12XDecoderStepReset;
-}
-
-static void subghz_protocol_decoder_holtek_th12x_reset(void* context) {
     furi_assert(context);
     SubGhzProtocolDecoderHoltek_HT12X* instance = context;
     instance->decoder.parser_step = Holtek_HT12XDecoderStepReset;
