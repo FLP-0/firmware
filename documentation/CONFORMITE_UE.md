@@ -54,3 +54,5 @@ python3 scripts/sillage_audit.py
 ```
 
 Les tests unitaires sur l'appareil vérifient aussi les refus et coupent un vrai signal sans fin : voir `documentation/UnitTests.md`, puis la suite `subghz`. Le dernier test consomme le budget de 868 MHz, soit 35,5 s au maximum, avec le chemin d'antenne isolé. Un redémarrage rend ce budget.
+
+**Mesuré sur un Flipper avec `slg-002` :** le signal a été coupé après 35,555 s et 35,556 s sur deux passages, sous la limite légale de 36 s. Cette durée vient de l'horloge du firmware, pas d'un appareil de mesure radio. Le CLI refuse aussi d'émettre à 315 MHz, 433,049999 MHz, 868,8 MHz et 915 MHz. L'émission autorisée n'a pas encore été testée à l'antenne.

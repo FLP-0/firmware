@@ -34,7 +34,7 @@ L'API du firmware est en version 88.5, contre 87.1 pour Momentum et 88.2 pour l'
   - NFC, RFID et iButton : le nouveau fichier est écrit avant de supprimer l'ancien
   - Sub-GHz : corruption des fichiers RAW, émission sans fin via RPC, état de l'analyseur de fréquence, plantage de `subghz chat`
   - RPC : plantage sur un statut de chargement non géré
-  - RFID : lecture des T5577 contenant plusieurs ID EM4100, lecture des cartes Keri
+  - RFID : lecture des T5577 contenant plusieurs ID EM4100, lecture des cartes Keri, lecture des cartes Indala 224 au contenu entièrement à zéro
 - **Unleashed, fonctions :**
   - NFC : MIFARE Plus SL3 et 2K SL1, MIFARE Ultralight AES, Ultralight C dans Add Manually, affichage du mot de passe et du PACK lus
   - RFID : écriture sur Hitag micro, effacement des T5577, saisie manuelle par code site et numéro, lecture HID
@@ -106,7 +106,9 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 - **Passeport :** une page d'origine (budget radio, version) remplace celui de RogueMaster.
 - **Usurpation :** la scène Spoof de Momentum n'avait pas d'écran MAC ou numéro de série à retirer.
 
-## Vérifications de `slg-001`
+## Vérifications de `slg-002`
+
+`slg-002` remplace `slg-001`, qui ne doit plus être installé : le passage sur un vrai Flipper a montré que les cartes Indala 224 au contenu à zéro ne se lisaient pas. Le correctif vient d'Unleashed (`76bddb682`, #4343).
 
 **Sur le Mac :**
 - **Tests du module radio :** 2143 contrôles, 0 échec, avec les sanitizers ASan et UBSan. 8 bugs injectés exprès : 8 détectés.
@@ -116,9 +118,38 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 - **`./fbt lint` :** aucune erreur.
 - **`./fbt FIRMWARE_APP_SET=unit_tests updater_package` :** réussi, 29 suites de tests compilées.
 
-**Pas encore fait :** rien n'a tourné sur un vrai Flipper, ni le firmware, ni les tests unitaires. La puissance rayonnée n'a pas été mesurée.
+**Tests unitaires sur un Flipper :** 28 suites sur 29 passent.
+- **Coupure à 868 MHz :** un signal sans fin, antenne isolée, a été coupé après 35,555 s et 35,556 s sur deux passages, pour un budget de 35,5 s et une limite légale de 36 s.
+- **Échecs, suite `subghz` :** 4 tests sur 88 échouent.
+  - encodeurs Marantec24, Revers_RB2 et Legrand
+  - `subghz_random_test`, qui compte 327 paquets au lieu de 328
 
-**Firmware de test :** il ne compilait plus chez Momentum. Le runner a été corrigé, la suite JS est retirée (JS y est devenu une FAP), et quatre tests de décodage que Momentum laisse hors de la suite (Solight TE44, Bresser 3CH v0 et v1, Vauno EN8822C) restent désactivés.
+  Le code de ces protocoles est identique à celui de Momentum, mais ces tests n'ont pas été lancés sur Momentum. La cause reste à trouver.
+- **Fuite mémoire, suite `rpc` :** la suite passe, mais perd 2376 octets à chaque passage. L'origine n'est pas trouvée, et `rpc_app.c` diffère de Momentum.
+
+**Sur le firmware installé, sans rien émettre :**
+- **Identité :** version `slg-002`, sans modification locale, origine Sillage, API 88.5, région UE, radio active, pile radio 1.20.
+- **Refus :** `subghz tx` refuse 315 MHz, 433,049999 MHz, 868,8 MHz et 915 MHz.
+- **Réception :** `subghz rx` écoute à 315 MHz.
+- **Apps ouvertes et fermées :** Sub-GHz, NFC, RFID 125 kHz, Infrarouge, iButton, GPIO, MFKey, NFC Magic, Momentum, Passeport et Bad KB. Ouvrir une app ne prouve pas que ses fonctions marchent.
+- **Défaut connu :** `subghz tx` affiche `Transmitting at…` avant d'afficher le refus. Aucun signal ne part : `furi_hal_subghz_start_async_tx()` refuse avant d'activer l'émission.
+
+**Pas encore fait :**
+- émission autorisée à 433,92 MHz, refus d'un code tournant et refus sur CC1101 externe
+- lectures NFC et RFID avec de vraies cartes, Bluetooth, BadUSB, U2F, Asset Packs et `mtp`
+- écrans du budget radio, du Passeport et des refus, vérifiés à l'œil
+- puissance rayonnée, faute d'appareil de mesure
+
+**Firmware de test :** il ne compilait plus chez Momentum. Le runner a été corrigé et la suite JS est retirée (JS y est devenu une FAP). Le lancement automatique au démarrage de Momentum est retiré, car il consommait le budget radio et attendait des réponses à des boîtes de dialogue. Cinq tests de décodage restent désactivés : Solight TE44, Bresser 3CH v0 et v1, Vauno EN8822C et Acurite 592TXR.
+
+**Tests adaptés à ce firmware :** une réussite de ces tests ne vaut donc pas preuve indépendante.
+- le test des fréquences accepte le refus pour budget épuisé
+- le renommage RPC d'un nom vide attend `ERROR_STORAGE_NOT_EXIST`
+- le test de l'explorateur de fichiers utilise une taille de 32
+- le test infrarouge lit `projectors.ir`, avec les signaux Play et Pause
+- `linear_delta3.sub` déclare `Repeat: 10`
+
+**Paquets :** `releases/slg-002/` contient le firmware installé, le firmware de test et leurs empreintes dans `SHA256SUMS`. Le firmware de test contient les 21 FAP de la suite : ne le garde pas installé.
 
 ## Crédits
 
