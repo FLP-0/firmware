@@ -108,7 +108,7 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 
 ## Vérifications de `slg-002`
 
-`slg-002` remplace `slg-001`, qui ne doit plus être installé : le passage sur un vrai Flipper a montré que les cartes Indala 224 au contenu à zéro ne se lisaient pas. Le correctif vient d'Unleashed (`76bddb682`, #4343).
+`slg-002` remplace `slg-001`. Les tests unitaires sur un vrai Flipper ont montré que le décodage Indala 224 échouait sur un contenu entièrement à zéro. Le correctif vient d'Unleashed (`76bddb682`, #4343). Aucune vraie carte Indala n'a été lue.
 
 **Sur le Mac :**
 - **Tests du module radio :** 2143 contrôles, 0 échec, avec les sanitizers ASan et UBSan. 8 bugs injectés exprès : 8 détectés.
@@ -145,11 +145,11 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 **Tests adaptés à ce firmware :** une réussite de ces tests ne vaut donc pas preuve indépendante.
 - le test des fréquences accepte le refus pour budget épuisé
 - le renommage RPC d'un nom vide attend `ERROR_STORAGE_NOT_EXIST`
-- le test de l'explorateur de fichiers utilise une taille de 32
+- le test de `DialogsFileBrowserOptions` attend 32 octets au lieu de 28
 - le test infrarouge lit `projectors.ir`, avec les signaux Play et Pause
 - `linear_delta3.sub` déclare `Repeat: 10`
 
-**Paquets :** `releases/slg-002/` contient le firmware installé, le firmware de test et leurs empreintes dans `SHA256SUMS`. Le firmware de test contient les 21 FAP de la suite : ne le garde pas installé.
+**Paquets :** `releases/slg-002/` contient le firmware installé, le firmware de test et leurs empreintes dans `SHA256SUMS`. Le firmware de test ne sert qu'aux tests : ne le garde pas installé.
 
 ## Crédits
 
