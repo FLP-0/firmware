@@ -44,6 +44,7 @@ Court et factuel. Un message dit ce qui se passe, pourquoi, et quand cela se dé
 | À l'écran | Pourquoi |
 |---|---|
 | `Outside EU bands` | La cause, sans reproche |
+| `Too close to band edge` | Une cause précise : la fréquence est dans la bande |
 | `Airtime used up` | Les mots de la réglementation, simplifiés |
 | `Rolling code: receive only` | Ce qui reste possible |
 

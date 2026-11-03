@@ -4,7 +4,7 @@
 
 Un firmware pour Flipper Zero, basé sur Momentum, avec une émission radio limitée aux règles européennes directement dans le noyau.
 
-**État :** `slg-004` tourne sur un vrai Flipper. Les tests unitaires n'y ont pas encore tourné : sous `slg-002`, 28 suites sur 29 passaient. Aucun signal autorisé n'a encore été vérifié à la réception, et les échecs connus sont dans [`SILLAGE.md`](SILLAGE.md). Fais une sauvegarde avant de l'installer. Sillage n'est ni certifié, ni affilié à Flipper Devices ou à Momentum.
+**État :** `slg-004` tourne sur un vrai Flipper. `slg-005` compile et passe les tests sur Mac, mais n'a pas encore été installé. Les tests unitaires n'y ont pas encore tourné : sous `slg-002`, 28 suites sur 29 passaient. Aucun signal autorisé n'a encore été vérifié à la réception, et les échecs connus sont dans [`SILLAGE.md`](SILLAGE.md). Fais une sauvegarde avant de l'installer. Sillage n'est ni certifié, ni affilié à Flipper Devices ou à Momentum.
 
 ## Ce qu'il apporte
 
@@ -15,7 +15,7 @@ Un firmware pour Flipper Zero, basé sur Momentum, avec une émission radio limi
 - **Des refus expliqués :** Sub-GHz indique pourquoi il refuse d'émettre et combien de temps attendre.
 - **Un journal d'émission optionnel :** pour documenter un audit de ton propre matériel.
 
-La réception reste entière sur toute la plage du CC1101. L'émission est limitée à 433,05–434,79 MHz et 868,15–868,55 MHz, sur la radio interne, et sans codes tournants. 40 apps offensives ou impossibles à contrôler ont été retirées. MFKey et NFC Magic restent, pour tes propres cartes.
+La réception reste entière sur toute la plage du CC1101. L'émission est limitée à 433,05–434,79 MHz et 868,15–868,55 MHz, à 12,5 kHz au moins des bords depuis `slg-005`, sur la radio interne, et sans codes tournants. 40 apps offensives ou impossibles à contrôler ont été retirées. MFKey et NFC Magic restent, pour tes propres cartes.
 
 ## Documents
 

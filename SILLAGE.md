@@ -53,7 +53,7 @@ L'API du firmware est en version 88.5, contre 87.1 pour Momentum et 88.2 pour l'
 - **Verrou radio dans le noyau :** fréquence, temps d'émission par bande, puissance, CC1101 externe en réception seule, codes tournants en lecture seule. Le détail et ses limites sont dans [`documentation/CONFORMITE_UE.md`](documentation/CONFORMITE_UE.md).
 - **Budget radio qui survit au redémarrage :** depuis `slg-003`, voir [`documentation/CONFORMITE_UE.md`](documentation/CONFORMITE_UE.md).
 - **Budget radio :** temps restant par bande et dernier refus, dans le menu `Momentum > Protocols > Radio Budget` et sur une page du Passeport (gauche et droite).
-- **Refus expliqués :** Sub-GHz indique la cause (fréquence, budget et attente en minutes, module externe, code tournant).
+- **Refus expliqués :** Sub-GHz indique la cause (fréquence, bord de bande, budget et attente en minutes, module externe, code tournant).
 - **Journal d'émission :** désactivé par défaut, `Sub-GHz > Radio Settings > TX Journal`. Il écrit la date, la fréquence, la durée et le résultat dans `/ext/subghz/tx_journal.log`, avec rotation à 64 Ko.
 - **Mention légale :** premier écran de `Settings > About`.
 - **Identité visuelle :** un pack `Sillage`, des écrans de démarrage et de mise à jour, tous dessinés par `scripts/sillage_art.py`. La charte est dans [`documentation/DIRECTION_ARTISTIQUE.md`](documentation/DIRECTION_ARTISTIQUE.md).
@@ -118,6 +118,23 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 - **Passeport :** une page d'origine (budget radio, version) remplace celui de RogueMaster.
 - **Usurpation :** la scène Spoof de Momentum n'avait pas d'écran MAC ou numéro de série à retirer.
 
+## Vérifications de `slg-005`
+
+`slg-005` reprend `slg-004` avec deux changements. **Il n'a pas encore été installé sur un Flipper : rien de ce qui suit n'a tourné sur l'appareil.**
+
+- **Marge aux bords de bande :** une porteuse à moins de 12,5 kHz d'un bord est refusée, avec son propre message à l'écran, dans le journal et dans Radio Budget. L'airtime d'une émission reste compté sur toute la bande.
+- **Choix `Default` du pack :** il reste en place après un redémarrage.
+
+**Sur le Mac :**
+- **Tests du module radio :** 2275 contrôles, 0 échec, avec ASan et UBSan. Ils couvrent les limites exactes de la marge, les 69 canaux LPD433 et la liste de fréquences par défaut, avec l'arrondi de la puce. 13 bugs injectés exprès dans ce code : les 13 détectés, dont un par la compilation.
+- **Audit statique :** tous les contrôles passent, dont deux nouveaux sur la marge.
+- **`./fbt lint` et `./fbt lint_py` :** aucune erreur.
+
+**À vérifier sur l'appareil :**
+- `sillage_device_check.py --refusals`, qui demande 4 fréquences dans la marge à partir de `slg-005` et jamais avant, puisqu'elles émettraient vraiment
+- le message à l'écran, que personne n'a encore vu
+- le choix `Default` après un redémarrage
+
 ## Vérifications de `slg-004`
 
 `slg-004` reprend `slg-003` et corrige la sortie de Bomberduck et de Simon Says. Il tourne sur un vrai Flipper depuis le 3 novembre 2026.
@@ -145,7 +162,7 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 
 **Deux vraies émissions, par erreur :** `sillage_device_check.py --refusals` demandait 434 790 001 Hz et 868 550 001 Hz en attendant un refus. Le CC1101 arrondit vers le bas par pas de 397 Hz et se cale sur 434 789 855 Hz et 868 549 804 Hz, dans les bandes. Le contrôle a donc accepté, et le Flipper a émis un code de test une fois sur chaque fréquence, soit environ 50 ms par émission d'après le calcul, sans mesure. Le script utilise maintenant des fréquences qui restent hors bande après l'arrondi, le vérifie avant d'envoyer et s'arrête au premier refus manquant. Cette version a ensuite obtenu tous ses refus sous `slg-004`.
 
-**Limite découverte :** le contrôle porte sur la fréquence de la porteuse, sans marge aux bords. Une porteuse à 145 Hz du bord reste acceptée, alors que le signal modulé et la tolérance du quartz peuvent déborder de la bande.
+**Limite découverte :** dans `slg-004`, le contrôle porte sur la fréquence de la porteuse, sans marge aux bords. Une porteuse à 145 Hz du bord reste acceptée, alors que le signal modulé et la tolérance du quartz peuvent déborder de la bande. `slg-005` ajoute une marge.
 
 ## Vérifications de `slg-003`
 
