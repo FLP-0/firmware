@@ -40,24 +40,25 @@ static void momentum_app_scene_protocols_show_radio_budget(MomentumApp* app) {
 
     uint32_t frequency = 0;
     const SubGhzTx refusal = furi_hal_subghz_policy_get_last_refusal(&frequency);
+    // Short enough for one line: a fourth line of text would run under the OK button
     const char* reason = NULL;
     switch(refusal) {
     case SubGhzTxAllowed:
         break;
     case SubGhzTxBlockedBudget:
-        reason = "budget used up";
+        reason = "no airtime";
         break;
     case SubGhzTxBlockedExternal:
-        reason = "external module";
+        reason = "external";
         break;
     case SubGhzTxBlockedDynamic:
         reason = "rolling code";
         break;
     case SubGhzTxBlockedEdge:
-        reason = "too close to band edge";
+        reason = "band edge";
         break;
     default:
-        reason = "outside EU bands";
+        reason = "outside EU";
         break;
     }
     if(!reason) {
@@ -65,7 +66,7 @@ static void momentum_app_scene_protocols_show_radio_budget(MomentumApp* app) {
     } else if(frequency) {
         furi_string_cat_printf(
             text,
-            "Refused %lu.%02lu MHz:\n%s",
+            "Refused %lu.%02lu: %s",
             frequency / 1000000,
             (frequency % 1000000) / 10000,
             reason);
