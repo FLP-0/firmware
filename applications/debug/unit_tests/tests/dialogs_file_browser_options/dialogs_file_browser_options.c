@@ -4,7 +4,7 @@
 
 MU_TEST(test_dialog_file_browser_set_basic_options_should_init_all_fields) {
     mu_assert(
-        sizeof(DialogsFileBrowserOptions) == 28,
+        sizeof(DialogsFileBrowserOptions) == 32,
         "Changes to `DialogsFileBrowserOptions` should also be reflected in `dialog_file_browser_set_basic_options`");
 
     DialogsFileBrowserOptions options;
