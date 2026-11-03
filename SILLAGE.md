@@ -128,7 +128,10 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 - **Visuels :** l'animation Temps et le Passeport s'affichent comme prévu sur le vrai écran. Les autres visuels n'ont pas été regardés.
 - **Réglages sans pack :** ils passent au pack Sillage, parce qu'une valeur vide n'est pas relue. Pour la même raison, choisir `Default` dans le menu était perdu au redémarrage. C'est corrigé après `slg-004`, sans test sur l'appareil, et le correctif n'est pas encore dans un paquet.
 
-**Pas encore vérifié sous `slg-004` :** la reconnexion Bluetooth du Mac, le message du chargeur, le budget après un vrai redémarrage, et les tests unitaires listés sous `slg-003`.
+- **Refus radio :** `sillage_device_check.py --refusals` obtient 6 refus sur 6, à 315 et 915 MHz et juste hors des quatre bords de bande. Le terminal affiche seulement le refus, sans annoncer d'émission avant.
+- **Bluetooth :** une session s'est rouverte après l'installation, sans que l'appareil connecté ait été identifié.
+
+**Pas encore vérifié sous `slg-004` :** le message du chargeur, le budget après un vrai redémarrage, et les tests unitaires listés sous `slg-003`.
 
 **Sous `slg-002`, avant l'installation :** les apps sont celles de `slg-002`, sauf les deux versions corrigées, envoyées à part.
 
@@ -140,7 +143,7 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 
 **Une recherche dans le code de `applications/external` :** elle cherche les sorties avec un verrou encore pris, et ne trouve que ces deux apps. Elle reste approximative. Elle signale aussi 23 apps qui vident leur file d'événements avant de retirer leur affichage, à relire une par une. La fenêtre est très courte et aucune n'a été corrigée, sauf Bomberduck.
 
-**Deux vraies émissions, par erreur :** `sillage_device_check.py --refusals` demandait 434 790 001 Hz et 868 550 001 Hz en attendant un refus. Le CC1101 arrondit vers le bas par pas de 397 Hz et se cale sur 434 789 855 Hz et 868 549 804 Hz, dans les bandes. Le contrôle a donc accepté, et le Flipper a émis un code de test une fois sur chaque fréquence, soit environ 50 ms par émission d'après le calcul, sans mesure. Le script utilise maintenant des fréquences qui restent hors bande après l'arrondi, le vérifie avant d'envoyer et s'arrête au premier refus manquant. Cette version n'a pas encore tourné sur l'appareil : le refus juste au-dessus des deux bornes hautes reste à confirmer.
+**Deux vraies émissions, par erreur :** `sillage_device_check.py --refusals` demandait 434 790 001 Hz et 868 550 001 Hz en attendant un refus. Le CC1101 arrondit vers le bas par pas de 397 Hz et se cale sur 434 789 855 Hz et 868 549 804 Hz, dans les bandes. Le contrôle a donc accepté, et le Flipper a émis un code de test une fois sur chaque fréquence, soit environ 50 ms par émission d'après le calcul, sans mesure. Le script utilise maintenant des fréquences qui restent hors bande après l'arrondi, le vérifie avant d'envoyer et s'arrête au premier refus manquant. Cette version a ensuite obtenu tous ses refus sous `slg-004`.
 
 **Limite découverte :** le contrôle porte sur la fréquence de la porteuse, sans marge aux bords. Une porteuse à 145 Hz du bord reste acceptée, alors que le signal modulé et la tolérance du quartz peuvent déborder de la bande.
 
