@@ -560,7 +560,7 @@ def mark(canvas, x, y, size=32):
 
 
 def anim_kelvin(frames=40):
-    """A fin crosses the frame from above: the wake grows, then dissolves"""
+    """A fin crosses the frame from above: the wake grows, foams, then dissolves"""
     rng = random.Random(19)
     ripples = [
         (rng.randrange(128), rng.randrange(4, 60), rng.choice((3, 4, 5)))
@@ -573,7 +573,7 @@ def anim_kelvin(frames=40):
             drift = (rx - f * 128 // frames) % 128
             bob = 1 if (f + rx) % 10 < 5 else 0
             c.line(drift, ry + bob, drift + rl, ry + bob)
-        apex = -8 + f * 230 // frames
+        apex = -8 + f * 240 // frames
         y = 34 + round(2 * math.sin(2 * math.pi * f / frames))
         # Clear the water inside the wake so that the arms read clearly
         for d in range(0, 96):
@@ -581,14 +581,23 @@ def anim_kelvin(frames=40):
             for t in range(-half - 1, half + 2):
                 c.set(apex - d, y + t, PAPER)
         wake(c, apex, y, 96)
+        # Foam churns along the first third of the arms, and never twice the same way
+        for d in range(4, 34):
+            off = d // WAKE_RUN
+            for sign in (-1, 1):
+                if (d * 7 + f * 3 + sign) % 5 == 0:
+                    c.set(apex - d, y + sign * (off + 2))
         c.stamp(FIN_M, apex - 6, y - 8, keep_out=None)
         c.line(apex - 9, y + 1, apex + 7, y + 1)
+        # Bow spray
+        for i in range(3):
+            c.set(apex + 8 + (f + i) % 3, y + 1 - (f + i * 2) % 3)
         out.append(c)
     return out, 8
 
 
 def anim_houle(frames=32):
-    """The swell, seen from the side, under a dithered moon. Each layer loops exactly"""
+    """The swell under a dithered moon, its light broken on the water. Each layer loops exactly"""
     rng = random.Random(4)
     stars = [(rng.randrange(128), rng.randrange(1, 20)) for _ in range(14)]
     out = []
@@ -612,6 +621,9 @@ def anim_houle(frames=32):
                 if k == 2:
                     for y in range(yy + 3, 64):
                         c.dot(x, y, min(0.75, (y - yy) / 26))
+                    # Foam where the front wave is at its highest
+                    if yy <= base - 2 and (x * 3 + f) % 4 == 0:
+                        c.set(x, yy - 1)
                 if k == 1:
                     for y in range(yy + 2, min(yy + 7, 64)):
                         c.dot(x, y, 0.14)
@@ -629,20 +641,29 @@ def anim_houle(frames=32):
                     c.set(x, yy + 1)
                     for y in range(yy + 2, yy + 4):
                         c.set(x, y, PAPER)
+            # The moon's glitter, in paper, on the two nearest waves
+            if k >= 1:
+                for row in range(0, 4):
+                    y = base + 4 + row * 3
+                    half = 2 + row
+                    shift = round(2 * math.sin(2 * math.pi * (t * 2 + row / 4)))
+                    if (f // 2 + row) % 4 != 0:
+                        c.line(100 - half + shift, y, 100 + half + shift, y, PAPER)
         out.append(c)
     return out, 6
 
 
 def anim_phare(frames=30):
-    """A lighthouse at night. The beam sweeps, then goes dark: every emission has an end"""
+    """A lighthouse at night. The beam sweeps, stars pulse, and its light runs on the sea"""
     rng = random.Random(11)
     stars = [(rng.randrange(128), rng.randrange(0, 36)) for _ in range(22)]
     out = []
     for f in range(frames):
         t = f / frames
         c = Canvas(paper=INK)
-        for sx, sy in stars:
-            c.set(sx, sy, PAPER)
+        for i, (sx, sy) in enumerate(stars):
+            if (f + i * 4) % 15 < 12:
+                c.set(sx, sy, PAPER)
         cx, cy = 31, 21
         angle = 360 * t
         for spread_sign in (0, 180):
@@ -673,7 +694,8 @@ def anim_phare(frames=30):
         c.box(cx - 1, 20, 3, 3, PAPER)
         c.box(cx - 4, 16, 9, 2, PAPER)
         c.set(cx, 15, PAPER)
-        # Sea
+        # Sea, brighter where the beam touches it
+        glint = cx + 74 * abs(math.cos(math.radians(angle)))
         for k, (base, cycles) in enumerate(((50, 1), (56, 2), (61, 3))):
             for x in range(128):
                 yy = base + round(
@@ -683,12 +705,14 @@ def anim_phare(frames=30):
                     continue
                 if (x + k * 3) % 5 != 4:
                     c.set(x, yy, PAPER)
+                if abs(x - glint) < 10 - k * 2 and x >= 56:
+                    c.set(x, yy + 1, PAPER)
         out.append(c)
     return out, 6
 
 
 def anim_budget(frames=36):
-    """A mast sends arcs that fade, and a row of chevrons counts the airtime"""
+    """A mast sends arcs that travel out and fade, and chevrons count the airtime"""
     out = []
     for f in range(frames):
         c = Canvas()
@@ -703,25 +727,19 @@ def anim_budget(frames=36):
         c.line(mx - 3, my + 14, mx + 3, my + 14)
         c.line(mx - 4, my + 22, mx + 4, my + 22)
         c.box(mx - 1, my - 1, 3, 3)
-        burst = f if f < 18 else None
-        if burst is not None:
-            for i in range(5):
-                r = (burst * 2 + i * 9) % 46 + 4
-                level = max(0.15, 1 - r / 54)
-                c.arc(mx, my, r, -55, 55, INK, level)
-        else:
-            for i in range(5):
-                r = 4 + (i * 9) % 46
-                c.arc(
-                    mx,
-                    my,
-                    r,
-                    -55,
-                    55,
-                    INK,
-                    max(0.0, (1 - r / 54) * (1 - (f - 18) / 18)),
-                )
+        # Five arcs leave while the budget fills. Once emission stops, the last ones finish
+        # their way out: nothing is on air by the end of the loop
+        for emitted in range(0, 20, 4):
+            age = f - emitted
+            if age >= 0:
+                r = 4 + age * 3
+                level = max(0.0, 1 - r / 61)
+                if level:
+                    c.arc(mx, my, r, -55, 55, INK, level)
+        if f < 18 and f % 4 < 2:
+            c.disc(mx, my, 3)
         filled = min(11, f * 11 // 18) if f < 18 else 11 - (f - 18) * 11 // 18
+        c.box(68, 37, 58, 12, PAPER)
         chevrons(c, 70, 40, 11, height=7, gap=5, filled=filled)
         c.line(68, 36, 125, 36)
         c.line(68, 49, 125, 49)
@@ -730,8 +748,12 @@ def anim_budget(frames=36):
 
 
 def anim_banc(frames=36):
-    """Below the surface: a school crosses the frame, kelp sways, bubbles rise"""
-    fish = (".###..#", "#.#####", ".###..#")
+    """Below the surface: light falls, a school swims by, kelp sways, bubbles rise"""
+    fish = (
+        (".###..#", "#.#####", ".###..#"),
+        (".###...", "#.#####", ".###.##"),
+        (".###.##", "#.#####", ".###..."),
+    )
     rng = random.Random(7)
     school = [
         (rng.randrange(0, 34), rng.randrange(-9, 10), rng.randrange(628) / 100)
@@ -742,6 +764,14 @@ def anim_banc(frames=36):
     for f in range(frames):
         t = f / frames
         c = Canvas()
+        # Shafts of light, leaning with the swell
+        for sx, width in ((24, 7), (66, 10), (104, 6)):
+            lean = 3 * math.sin(2 * math.pi * t + sx)
+            for y in range(11, 56):
+                d = (y - 11) / 45
+                x0 = sx + round(d * (14 + lean))
+                for x in range(x0, x0 + width + round(d * 6)):
+                    c.dot(x, y, 0.16 * (1 - d))
         water_line(c, 7, phase=2 * math.pi * t, amp=1, period=24)
         water_line(c, 10, phase=-2 * math.pi * t, amp=1, period=31, level=0.5)
         for x in range(128):
@@ -759,10 +789,12 @@ def anim_banc(frames=36):
                     if h % 5 == 2:
                         c.set(base_x + sway + 1 + (h // 5) % 2 * -2, 58 - h)
         cx = -30 + f * 190 // frames
-        for dx, dy, ph in school:
+        for i, (dx, dy, ph) in enumerate(school):
             x = cx - dx
             y = 32 + dy + round(2 * math.sin(2 * math.pi * t * 2 + ph))
-            c.stamp(fish, x, y, flip=True)
+            tail = (0, 1, 0, 2)[(f + i) % 4]
+            c.box(x - 1, y - 1, 9, 5, PAPER)
+            c.stamp(fish[tail], x, y, flip=True)
         for bx, start in bubbles:
             age = (f - start) % frames
             if age < 24:
@@ -777,12 +809,184 @@ def anim_banc(frames=36):
     return out, 6
 
 
+def ellipse(canvas, cx, cy, rx, ry, value=INK, level=1.0):
+    steps = max(12, rx * 5)
+    for i in range(steps):
+        a = 2 * math.pi * i / steps
+        canvas.dot(
+            round(cx + rx * math.cos(a)), round(cy + ry * math.sin(a)), level, value
+        )
+
+
+def anim_ronds(frames=32):
+    """Two drops fall on still water. Their rings meet, spread and fade to nothing"""
+    rng = random.Random(23)
+    ripples = [
+        (rng.randrange(120), rng.randrange(20, 62), rng.choice((3, 5, 7)))
+        for _ in range(12)
+    ]
+    drops = ((0, 48, 34, 1.0), (11, 88, 44, 0.8))
+    out = []
+    for f in range(frames):
+        c = Canvas()
+        for i, (rx, ry, rl) in enumerate(ripples):
+            shift = round(math.sin(2 * math.pi * f / frames + i))
+            c.line(rx + shift, ry, rx + rl + shift, ry, INK, 0.5)
+        for start, x, y, strength in drops:
+            age = f - start
+            # The drop falls during the frames just before it lands, across the loop if needed
+            fall = (start - f) % frames
+            if 0 < fall <= 5:
+                c.box(x, y - fall * 7, 2, 3)
+            if age < 0:
+                continue
+            for ring in range(3):
+                ring_age = age - ring * 5
+                if ring_age <= 0:
+                    continue
+                rx = ring_age * 3
+                level = max(0.0, (1 - ring_age / 20) * strength)
+                if level:
+                    ellipse(c, x, y, rx, max(1, rx * 2 // 5), INK, min(1.0, level * 1.4))
+            if age < 4:
+                for side in (-1, 1):
+                    c.set(x + side * (2 + age * 2), y - 3 + abs(age - 2))
+                    c.set(x + side * (1 + age), y - 5 + abs(age - 2) * 2)
+        out.append(c)
+    return out, 7
+
+
+def anim_ecoute(frames=40):
+    """Listening: a live spectrum above its waterfall. Receiving is free, and always allowed"""
+    rng = random.Random(31)
+    noise = [[rng.random() for _ in range(frames)] for _ in range(120)]
+
+    def power(col, when):
+        when %= frames
+        value = noise[col][when] * 0.22
+        # A remote: short pulses on one channel
+        if when % 10 < 6 and when % 2 == 0 and abs(col - 22) <= 1:
+            value = 1.0
+        # A sensor: a narrow carrier that drifts gently
+        centre = 60 + round(3 * math.sin(2 * math.pi * when / frames))
+        if 8 <= when < 30 and abs(col - centre) <= 1:
+            value = max(value, 0.8 - abs(col - centre) * 0.25)
+        # A wide burst, once per loop
+        if 28 <= when < 36 and abs(col - 96) <= 7:
+            value = max(value, 0.7 - abs(col - 96) * 0.05)
+        return value
+
+    out = []
+    for f in range(frames):
+        c = Canvas()
+        c.frame(2, 1, 124, 62, cut=2)
+        c.line(4, 27, 123, 27)
+        for col in range(120):
+            height = round(power(col, f) * 20)
+            c.line(4 + col, 25, 4 + col, 25 - height)
+            for row in range(33):
+                level = power(col, f - row - 1)
+                if level > 0.18:
+                    c.dot(4 + col, 28 + row, min(1.0, level * 1.5) * (1 - row / 70))
+        out.append(c)
+    return out, 8
+
+
+def anim_bouee(frames=36):
+    """Dawn at sea: a buoy rocks and blinks, a gull crosses, the low sun lights the water"""
+    out = []
+    for f in range(frames):
+        t = f / frames
+        c = Canvas()
+        horizon = 30
+        for y in range(4, horizon):
+            for x in range(128):
+                d = math.hypot(x - 94, (y - horizon) * 1.6)
+                if d > 12:
+                    c.dot(x, y, max(0.0, 0.3 - d / 110))
+        c.disc(94, horizon, 12, PAPER)
+        c.arc(94, horizon, 12, 0, 180)
+        for y in range(horizon + 1, 64):
+            for x in range(128):
+                c.set(x, y, PAPER)
+        c.line(0, horizon, 127, horizon)
+        for row in range(horizon + 3, 64, 3):
+            spread = 4 + (row - horizon) // 2
+            for k in range(5):
+                x = (k * 41 + row * row * 7 + f * 128 // frames) % 128
+                c.line(x, row, x + 4 + k, row, INK, 0.6)
+            shift = round(2 * math.sin(2 * math.pi * (t + row / 16)))
+            c.line(94 - spread + shift, row, 94 + spread + shift, row, PAPER)
+            c.line(94 - spread // 2 + shift, row, 94 + spread // 2 + shift, row)
+        bob = round(2 * math.sin(2 * math.pi * t))
+        lean = round(2 * math.sin(2 * math.pi * t + 1))
+        bx, by = 34, 46 + bob
+        c.line(bx, by - 18, bx + lean, by - 28)
+        for j in range(16):
+            half = 2 + j // 3
+            x0 = bx + lean * (16 - j) // 16
+            c.box(x0 - half, by - 16 + j, half * 2 + 1, 1)
+            if 5 <= j < 9:
+                c.box(x0 - half + 1, by - 16 + j, half * 2 - 1, 1, PAPER)
+        c.box(bx + lean - 1, by - 31, 3, 3)
+        if f % 12 < 2:
+            c.arc(bx + lean, by - 30, 5, 0, 360)
+            c.arc(bx + lean, by - 30, 8, 0, 360, INK, 0.5)
+        for x in range(bx - 13, bx + 14):
+            yy = by + round(math.sin(x / 3 + 2 * math.pi * t))
+            c.set(x, yy)
+            for y in range(yy + 1, min(64, by + 7)):
+                c.set(x, y, PAPER)
+        gx = -12 + f * 152 // frames
+        gy = 13 + round(2 * math.sin(4 * math.pi * t))
+        wing = (2, 1, -1, 1)[f % 4]
+        c.line(gx - 5, gy - wing, gx, gy)
+        c.line(gx, gy, gx + 5, gy - wing)
+        out.append(c)
+    return out, 6
+
+
+def anim_abysse(frames=40):
+    """In the deep, a fin passes unseen: only the plankton it wakes gives it away"""
+    rng = random.Random(41)
+    plankton = [
+        (rng.randrange(128), rng.randrange(64), rng.randrange(628) / 100)
+        for _ in range(340)
+    ]
+    out = []
+    for f in range(frames):
+        t = f / frames
+        c = Canvas(paper=INK)
+        for i, (x, y, ph) in enumerate(plankton):
+            # The passage reaches this column when the fin does, then fades
+            passing = (x + 24) / 5
+            age = f - passing
+            path_y = 32 + 8 * math.sin(2 * math.pi * x / 128)
+            near = abs(y - path_y)
+            lit = 0 <= age < 9 and near < 7 + age * 2
+            if lit and (age < 4 or (i + f) % 2 == 0):
+                c.set(x, y, PAPER)
+                if age < 2:
+                    c.set(x + 1, y, PAPER)
+            elif i % 9 == 0 and (f + i) % 20 < 5:
+                c.set(x, y + round(math.sin(2 * math.pi * t + ph)), PAPER)
+        fx = -24 + f * 5
+        fy = 32 + round(8 * math.sin(2 * math.pi * fx / 128))
+        c.stamp(FIN_M, fx - 6, fy - 8, PAPER)
+        out.append(c)
+    return out, 8
+
+
 ANIMATIONS = {
     "Sillage_Kelvin_128x64": anim_kelvin,
     "Sillage_Houle_128x64": anim_houle,
     "Sillage_Phare_128x64": anim_phare,
     "Sillage_Temps_128x64": anim_budget,
     "Sillage_Banc_128x64": anim_banc,
+    "Sillage_Ronds_128x64": anim_ronds,
+    "Sillage_Ecoute_128x64": anim_ecoute,
+    "Sillage_Bouee_128x64": anim_bouee,
+    "Sillage_Abysse_128x64": anim_abysse,
 }
 
 

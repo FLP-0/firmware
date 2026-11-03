@@ -54,16 +54,21 @@ Pas de blague de pirate, de tête de mort, d'argot ou d'emoji. Sillage est un ou
 
 | | |
 |---|---|
-| ![Kelvin](da/Sillage_Kelvin_128x64.gif) | **Kelvin.** L'aileron traverse l'écran. Le sillage s'ouvre, puis se dissout. |
-| ![Houle](da/Sillage_Houle_128x64.gif) | **Houle.** Trois plans de vagues sous un croissant de lune. |
-| ![Phare](da/Sillage_Phare_128x64.gif) | **Phare.** Le faisceau balaie la nuit. C'est le seul écran à fond noir. |
-| ![Temps](da/Sillage_Temps_128x64.gif) | **Temps.** Un mât émet, la jauge se remplit, puis tout s'efface. C'est le budget radio. |
-| ![Banc](da/Sillage_Banc_128x64.gif) | **Banc.** Sous la surface, des poissons, des algues et des bulles. |
+| ![Kelvin](da/Sillage_Kelvin_128x64.gif) | **Kelvin.** L'aileron traverse l'écran. Le sillage s'ouvre, écume, puis se dissout. |
+| ![Houle](da/Sillage_Houle_128x64.gif) | **Houle.** Trois plans de vagues écumantes sous un croissant de lune, dont la lumière se brise sur l'eau. |
+| ![Phare](da/Sillage_Phare_128x64.gif) | **Phare.** Le faisceau balaie la nuit et sa lumière court sur la mer. Fond noir. |
+| ![Temps](da/Sillage_Temps_128x64.gif) | **Temps.** Un mât émet, la jauge se remplit, les derniers arcs s'éloignent, puis tout s'efface. C'est le budget radio. |
+| ![Banc](da/Sillage_Banc_128x64.gif) | **Banc.** Sous la surface, des rais de lumière, des poissons qui battent de la queue, des algues et des bulles. |
+| ![Ronds](da/Sillage_Ronds_128x64.gif) | **Ronds.** Deux gouttes tombent. Leurs ronds se croisent, puis s'effacent. |
+| ![Écoute](da/Sillage_Ecoute_128x64.gif) | **Écoute.** Un spectre et sa cascade : la réception, toujours permise. |
+| ![Bouée](da/Sillage_Bouee_128x64.gif) | **Bouée.** À l'aube, une bouée oscille et clignote, une mouette passe. |
+| ![Abysse](da/Sillage_Abysse_128x64.gif) | **Abysse.** Un aileron passe dans le noir, et le plancton s'allume sur son passage. Fond noir. |
 
 Les règles :
 
 - 6 à 8 images par seconde, 30 à 40 images.
 - Une boucle sans saut : chaque plan fait un nombre entier de cycles.
+- Deux écrans seulement à fond noir : Phare et Abysse.
 - Une seule idée par animation, sans texte ni bulle.
 
 ## Hors de l'appareil
@@ -84,7 +89,7 @@ Les polices sont Pixelify Sans pour les titres, IBM Plex Sans pour le texte et I
 
 ## Ce qui est couvert
 
-- **Le pack `Sillage` :** 5 animations, 25 icônes et l'animation de passage de niveau. C'est le pack par défaut d'une nouvelle installation et de réglages qui n'en nomment aucun. Si tes réglages en nomment déjà un autre, ils le gardent : le choix se fait dans Momentum > Interface > Graphics > Asset Pack.
+- **Le pack `Sillage` :** 9 animations, 25 icônes et l'animation de passage de niveau. C'est le pack par défaut d'une nouvelle installation et de réglages qui n'en nomment aucun. Si tes réglages en nomment déjà un autre, ils le gardent : le choix se fait dans Momentum > Interface > Graphics > Asset Pack.
 - **Toujours présent :** les diapositives de premier démarrage, l'écran de fin de mise à jour, le logo de l'écran de mise à jour et le fond du Passeport.
 
 Ne changent pas :

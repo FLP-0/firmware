@@ -118,6 +118,13 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 - **Passeport :** une page d'origine (budget radio, version) remplace celui de RogueMaster.
 - **Usurpation :** la scène Spoof de Momentum n'avait pas d'écran MAC ou numéro de série à retirer.
 
+## Vérifications de `slg-006`
+
+`slg-006` reprend `slg-005` et ne change que les visuels : 4 animations d'accueil ajoutées (Ronds, Écoute, Bouée, Abysse) et 5 améliorées. Le code du firmware ne change pas, donc **le plantage au premier démarrage de `slg-005` n'est pas corrigé**.
+
+- **Sur le Mac :** le paquet compile et contient les 9 animations, et l'audit passe. Les boucles n'ont pas de saut anormal, d'après l'écart entre images.
+- **Pas encore vérifié :** l'installation sur un vrai Flipper, le rendu sur l'écran et la fluidité.
+
 ## Vérifications de `slg-005`
 
 `slg-005` reprend `slg-004` avec deux changements. Il tourne sur un vrai Flipper depuis le 3 novembre 2026, mais **son premier démarrage a planté, et la cause n'est pas trouvée**.
