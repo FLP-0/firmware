@@ -118,6 +118,43 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 - **Passeport :** une page d'origine (budget radio, version) remplace celui de RogueMaster.
 - **Usurpation :** la scène Spoof de Momentum n'avait pas d'écran MAC ou numéro de série à retirer.
 
+## Vérifications de `slg-007`
+
+`slg-007` reprend `slg-006` pour aider à trouver le plantage de `slg-005`. **Il ne le corrige pas, et il n'a pas encore été installé : rien de ce qui suit n'a tourné sur l'appareil.**
+
+- **Adresse du plantage :** le firmware garde l'adresse du code fautif (PC), l'adresse de retour (LR), les 4 premières lettres du thread et le temps depuis le démarrage, dans 4 registres RTC qui survivent au redémarrage.
+- **Écran de plantage :** il affiche ces valeurs, et son titre passe à une ligne, « Flipper crashed », pour leur laisser la place.
+- **`device_info` :** il garde ces valeurs après la fermeture de l'écran, sous `firmware_fault_pc`, `_lr`, `_thread` et `_uptime`. `sillage_device_check.py` les affiche.
+- **Radio Budget :** un refus tient sur une ligne, comme `Refused 868.54: band edge`, et ne passe plus sous le bouton OK. Tous les motifs étaient assez longs pour l'atteindre.
+- **Crash Test :** cette app de debug gagne un plantage `NULL pointer`, pour vérifier l'enregistrement. Elle n'est pas dans le paquet.
+
+Pour retrouver le code à partir des adresses de l'écran, avec la version qui a planté :
+
+```bash
+python3 scripts/sillage_crash.py slg-007 <PC> <LR>
+```
+
+Le dossier de `releases/` contient le fichier ELF nécessaire, à partir de `slg-007`.
+
+**Limites :**
+- seul le dernier plantage est gardé
+- une adresse en RAM (`2…`) désigne le plus souvent une app, et le script ne peut pas nommer sa fonction
+- le PC n'est pas connu si le processeur n'a pas pu écrire sur la pile, ce qui arrive lors d'un débordement de pile
+- après une « imprecise » BusFault, le PC est un peu plus loin que le code fautif
+
+**Sur le Mac :**
+- **Compilation :** le firmware fait 210 pages de flash.
+- **Tests et audit :** les 2275 contrôles du module radio et l'audit statique passent. `./fbt lint` ne signale rien.
+- **`./fbt lint_py` :** il échoue uniquement sur le format de `scripts/sillage_art.py`, arrivé avec `slg-006`.
+- **Code généré :** relu au désassembleur. L'entrée des 4 gestionnaires de faute choisit la bonne pile, et le PC et le LR sont lus aux bons décalages. Le fonctionnement réel n'est pas testé.
+- **Écrans :** un aperçu dessiné avec les vraies polices montre 3 lignes qui tiennent, la plus large à 119 pixels. Il faut les voir sur l'écran. Un message trop long pour une ligne, avec PC et thread, touchera le titre de 3 pixels.
+
+**À vérifier sur l'appareil :**
+- l'installation et le rendu des animations de `slg-006`
+- un plantage volontaire avec Crash Test : message, adresses, thread et temps à l'écran, puis dans `device_info`
+- `sillage_crash.py` sur une adresse venue d'un vrai plantage
+- le message de refus dans Radio Budget
+
 ## Vérifications de `slg-006`
 
 `slg-006` reprend `slg-005` et ne change que les visuels : 4 animations d'accueil ajoutées (Ronds, Écoute, Bouée, Abysse) et 5 améliorées. Le code du firmware ne change pas, donc **le plantage au premier démarrage de `slg-005` n'est pas corrigé**.
@@ -144,7 +181,7 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 - **Installation :** elle a pris environ 4 min 40. La version, l'API 88.5 et la région EU sont correctes. La sauvegarde de `/int` a réussi cette fois, et ses 11 fichiers ont gardé leur taille après l'installation.
 - **Refus radio :** `sillage_device_check.py --refusals` obtient 10 refus sur 10, dont 4 dans la marge. C'est la réponse du Flipper : rien n'a été mesuré à la réception.
 - **8 apps ouvertes puis fermées :** Bomberduck, Simon Says, NFC, 125 kHz RFID, Sub-GHz, iButton, Infrared et Momentum. Pas de redémarrage, et la mémoire libre reste stable autour de 120,6 Ko.
-- **Visuels :** l'animation Kelvin s'affiche comme prévu. Radio Budget affiche « Refused 868.54 MHz: too close to band edge », mais **le bouton OK recouvre les mots « band edge »**. Ce défaut n'est pas corrigé : il faudra un motif plus court.
+- **Visuels :** l'animation Kelvin s'affiche comme prévu. Radio Budget affiche « Refused 868.54 MHz: too close to band edge », mais **le bouton OK recouvre les mots « band edge »**. C'est corrigé dans `slg-007`, sans test sur l'appareil pour l'instant.
 
 **Pas encore vérifié sous `slg-005` :** la reconnexion Bluetooth, le choix `Default` après un redémarrage, le message de marge dans Sub-GHz, le budget après un vrai redémarrage, le message du chargeur, et les tests unitaires listés sous `slg-003`.
 
