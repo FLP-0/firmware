@@ -24,10 +24,10 @@ void furi_hal_info_get(PropertyValueCallback out, char sep, void* context) {
     // Device Info version
     if(sep == '.') {
         property_value_out(&property_context, NULL, 2, "format", "major", "3");
-        property_value_out(&property_context, NULL, 2, "format", "minor", "3");
+        property_value_out(&property_context, NULL, 2, "format", "minor", "4");
     } else {
         property_value_out(&property_context, NULL, 3, "device", "info", "major", "2");
-        property_value_out(&property_context, NULL, 3, "device", "info", "minor", "4");
+        property_value_out(&property_context, NULL, 3, "device", "info", "minor", "5");
     }
 
     // Model name
@@ -174,6 +174,37 @@ void furi_hal_info_get(PropertyValueCallback out, char sep, void* context) {
             &property_context, "%d", 3, "firmware", "api", "major", api_version_major);
         property_value_out(
             &property_context, "%d", 3, "firmware", "api", "minor", api_version_minor);
+
+        // Last crash since the backup battery was last empty: stays after its screen is closed
+        const uint32_t fault_thread = furi_hal_rtc_get_register(FuriHalRtcRegisterFaultThread);
+        if(fault_thread) {
+            property_value_out(
+                &property_context,
+                "%08lX",
+                3,
+                "firmware",
+                "fault",
+                "pc",
+                furi_hal_rtc_get_register(FuriHalRtcRegisterFaultPc));
+            property_value_out(
+                &property_context,
+                "%08lX",
+                3,
+                "firmware",
+                "fault",
+                "lr",
+                furi_hal_rtc_get_register(FuriHalRtcRegisterFaultLr));
+            property_value_out(
+                &property_context, "%.4s", 3, "firmware", "fault", "thread", &fault_thread);
+            property_value_out(
+                &property_context,
+                "%lu",
+                3,
+                "firmware",
+                "fault",
+                "uptime",
+                furi_hal_rtc_get_register(FuriHalRtcRegisterFaultUptime));
+        }
 
         property_value_out(
             &property_context,

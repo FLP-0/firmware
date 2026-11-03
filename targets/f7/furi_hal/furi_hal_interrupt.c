@@ -1,5 +1,6 @@
 #include <furi_hal_interrupt.h>
 #include <furi_hal_os.h>
+#include <furi_hal_rtc.h>
 
 #include <furi.h>
 #include <FreeRTOS.h>
@@ -291,11 +292,35 @@ void NMI_Handler(void) {
     }
 }
 
-void HardFault_Handler(void) {
-    furi_crash("HardFault");
+/** Hands a fault handler the registers the CPU pushed when the fault hit */
+#define FURI_HAL_INTERRUPT_FAULT_ENTRY(entry, handler)      \
+    __attribute__((naked)) void entry(void) {               \
+        asm volatile("tst lr, #4                      \n"   \
+                     "ite eq                          \n"   \
+                     "mrseq r0, msp                   \n"   \
+                     "mrsne r0, psp                   \n"   \
+                     "b " #handler "                  \n"); \
+    }
+
+/** Keeps the address of the faulty code: the reboot wipes the stack that holds it */
+static void furi_hal_interrupt_save_fault(const uint32_t* frame) {
+    // After a failed push or pop there is no frame to read, and reading it could fault again
+    const uint32_t no_frame = SCB_CFSR_MSTKERR_Msk | SCB_CFSR_MUNSTKERR_Msk |
+                              SCB_CFSR_MLSPERR_Msk | SCB_CFSR_STKERR_Msk | SCB_CFSR_UNSTKERR_Msk |
+                              SCB_CFSR_LSPERR_Msk;
+    const bool has_frame = !(SCB->CFSR & no_frame);
+    furi_hal_rtc_set_register(FuriHalRtcRegisterFaultLr, has_frame ? frame[5] : 0);
+    furi_hal_rtc_set_register(FuriHalRtcRegisterFaultPc, has_frame ? frame[6] : 0);
 }
 
-void MemManage_Handler(void) {
+__attribute__((used)) static void furi_hal_interrupt_hard_fault(const uint32_t* frame) {
+    furi_hal_interrupt_save_fault(frame);
+    furi_crash("HardFault");
+}
+FURI_HAL_INTERRUPT_FAULT_ENTRY(HardFault_Handler, furi_hal_interrupt_hard_fault)
+
+__attribute__((used)) static void furi_hal_interrupt_mem_manage(const uint32_t* frame) {
+    furi_hal_interrupt_save_fault(frame);
     if(FURI_BIT(SCB->CFSR, SCB_CFSR_MMARVALID_Pos)) {
         uint32_t memfault_address = SCB->MMFAR;
         if(memfault_address < (1024 * 1024)) {
@@ -312,8 +337,10 @@ void MemManage_Handler(void) {
 
     furi_crash("MemManage");
 }
+FURI_HAL_INTERRUPT_FAULT_ENTRY(MemManage_Handler, furi_hal_interrupt_mem_manage)
 
-void BusFault_Handler(void) {
+__attribute__((used)) static void furi_hal_interrupt_bus_fault(const uint32_t* frame) {
+    furi_hal_interrupt_save_fault(frame);
     furi_log_puts("\r\n" _FURI_LOG_CLR_E "Bus fault:\r\n");
     if(FURI_BIT(SCB->CFSR, SCB_CFSR_LSPERR_Pos)) {
         furi_log_puts(" - lazy stacking for exception entry\r\n");
@@ -357,10 +384,13 @@ void BusFault_Handler(void) {
 
     furi_crash("BusFault");
 }
+FURI_HAL_INTERRUPT_FAULT_ENTRY(BusFault_Handler, furi_hal_interrupt_bus_fault)
 
-void UsageFault_Handler(void) {
+__attribute__((used)) static void furi_hal_interrupt_usage_fault(const uint32_t* frame) {
+    furi_hal_interrupt_save_fault(frame);
     furi_crash("UsageFault");
 }
+FURI_HAL_INTERRUPT_FAULT_ENTRY(UsageFault_Handler, furi_hal_interrupt_usage_fault)
 
 void DebugMon_Handler(void) {
 }

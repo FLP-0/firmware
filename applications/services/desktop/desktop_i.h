@@ -91,6 +91,7 @@ struct Desktop {
     FuriPubSubSubscription* ascii_events_subscription;
 
     FuriString* archive_dir;
+    FuriString* fault_text;
 };
 
 void desktop_lock(Desktop* desktop, bool pin_lock);

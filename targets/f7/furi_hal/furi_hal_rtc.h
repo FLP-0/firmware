@@ -53,6 +53,10 @@ typedef enum {
     FuriHalRtcRegisterPinValue, /**< Encoded value of the currently set PIN */
     FuriHalRtcRegisterSubGhzAirtime, /**< Sub-GHz airtime record, see rf_policy.h */
     FuriHalRtcRegisterSubGhzAirtimeTime, /**< Time of the Sub-GHz airtime record */
+    FuriHalRtcRegisterFaultPc, /**< Code address of the last crash, 0 if not saved */
+    FuriHalRtcRegisterFaultLr, /**< Return address at the last crash, 0 if not saved */
+    FuriHalRtcRegisterFaultThread, /**< First 4 letters of the thread of the last crash */
+    FuriHalRtcRegisterFaultUptime, /**< Uptime of the last crash, in ms */
 
     FuriHalRtcRegisterMAX, /**< Service value, do not use */
 } FuriHalRtcRegister;

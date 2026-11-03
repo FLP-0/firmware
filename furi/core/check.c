@@ -134,6 +134,32 @@ static void __furi_print_name(bool isr) {
     }
 }
 
+/** Keep where the crash came from: the reboot wipes everything else but the message */
+static void __furi_save_fault_record(bool isr) {
+    // HardFault to UsageFault: furi_hal_interrupt.c has saved the PC and LR of the faulty code
+    const uint32_t exception_number = __get_IPSR();
+    const bool fault_handler = exception_number >= 3U && exception_number <= 6U;
+    if(!fault_handler) {
+        // LR is just after the BL to furi_crash, which may already be the next function
+        const uint32_t crash_site = (__furi_check_registers[12] & ~1UL) - 2U;
+        furi_hal_rtc_set_register(FuriHalRtcRegisterFaultPc, crash_site);
+        furi_hal_rtc_set_register(FuriHalRtcRegisterFaultLr, 0);
+    }
+
+    // A fault handler that interrupted a thread still has it as the current one
+    const char* name = "ISR";
+    if(!isr || (fault_handler && (SCB->ICSR & SCB_ICSR_RETTOBASE_Msk))) {
+        name = xTaskGetSchedulerState() == taskSCHEDULER_NOT_STARTED ? "main" :
+                                                                       pcTaskGetName(NULL);
+    }
+    uint32_t thread = 0;
+    for(size_t i = 0; i < sizeof(thread) && name[i]; i++) {
+        thread |= (uint32_t)(uint8_t)name[i] << (i * 8U);
+    }
+    furi_hal_rtc_set_register(FuriHalRtcRegisterFaultThread, thread);
+    furi_hal_rtc_set_register(FuriHalRtcRegisterFaultUptime, xTaskGetTickCount());
+}
+
 FURI_NORETURN void __furi_crash_implementation(void) {
     __disable_irq();
     GET_MESSAGE_AND_STORE_REGISTERS();
@@ -179,6 +205,7 @@ FURI_NORETURN void __furi_crash_implementation(void) {
             ptr = (uint32_t) "Check serial logs";
         }
         furi_hal_rtc_set_fault_data(ptr);
+        __furi_save_fault_record(isr);
         furi_log_puts("\r\nRebooting system.\r\n");
         furi_log_puts("\033[0m\r\n");
         furi_hal_power_reset();

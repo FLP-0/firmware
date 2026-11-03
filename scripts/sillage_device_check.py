@@ -92,6 +92,12 @@ def main():
         info[key.strip()] = value.strip()
     for key in INFO_KEYS:
         print(f"{key}: {info.get(key, '?')}")
+    if "firmware_fault_thread" in info:
+        print(
+            f"last crash: PC {info['firmware_fault_pc']} LR {info['firmware_fault_lr']}, "
+            f"thread {info['firmware_fault_thread']}, "
+            f"{info['firmware_fault_uptime']} ms after boot"
+        )
     print(flipper.run("loader info"))
     print(flipper.run("free").splitlines()[0])
 

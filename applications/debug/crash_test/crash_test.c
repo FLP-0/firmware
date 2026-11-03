@@ -26,7 +26,16 @@ typedef enum {
     CrashTestSubmenuHalt,
     CrashTestSubmenuHeapUnderflow,
     CrashTestSubmenuHeapOverflow,
+    CrashTestSubmenuNullPointer,
 } CrashTestSubmenu;
+
+static void crash_test_null_pointer(void) {
+    uint32_t* volatile pointer = NULL;
+    *pointer = 0; // should crash here // -V522
+
+    // If we got here, the MPU didn't catch it
+    furi_crash("Test failed, should've crashed with \"NULL pointer dereference\" error");
+}
 
 static void crash_test_corrupt_heap_underflow(void) {
     const size_t block_size = 1000;
@@ -96,6 +105,9 @@ static void crash_test_submenu_callback(void* context, uint32_t index) {
     case CrashTestSubmenuHeapOverflow:
         crash_test_corrupt_heap_overflow();
         break;
+    case CrashTestSubmenuNullPointer:
+        crash_test_null_pointer();
+        break;
     default:
         furi_crash();
     }
@@ -151,6 +163,12 @@ CrashTest* crash_test_alloc(void) {
         instance->submenu,
         "Heap overflow",
         CrashTestSubmenuHeapOverflow,
+        crash_test_submenu_callback,
+        instance);
+    submenu_add_item(
+        instance->submenu,
+        "NULL pointer",
+        CrashTestSubmenuNullPointer,
         crash_test_submenu_callback,
         instance);
 
