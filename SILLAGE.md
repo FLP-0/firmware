@@ -132,7 +132,7 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 **À vérifier sur l'appareil :**
 - les 4 échecs de la suite `subghz` : le correctif d'Unleashed doit les corriger, mais `TEST_RANDOM_COUNT_PARSE` reste à 328 tant qu'il n'est pas mesuré
 - la fuite de 2376 octets de la suite `rpc`, dont l'origine n'est toujours pas trouvée
-- le budget après un vrai redémarrage
+- le budget après un vrai redémarrage. La suite `subghz` épuise le budget à 868 MHz, qui reste donc épuisé jusqu'à une heure après elle, même une fois le firmware normal réinstallé. Mesurer la coupure demande une bande inutilisée depuis une heure
 - la suite `bt` : sauvegarde d'abord `/int/.bt.keys`, le correctif n'ayant jamais tourné
 - les visuels à l'écran, en particulier les zones où l'écran écrit par-dessus une icône
 - ce qui restait déjà à faire pour `slg-002`, listé ci-dessous

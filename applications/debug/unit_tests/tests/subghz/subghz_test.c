@@ -495,7 +495,8 @@ MU_TEST(subghz_policy_frequency_test) {
 }
 
 // Uses up the airtime of the 868 MHz band, at most 36 seconds, with the antenna path isolated.
-// It runs last among the HAL tests and a restart gives the airtime back.
+// It runs last among the HAL tests. The airtime stays used for an hour, even after a restart:
+// a second run within the hour skips the measure and only checks the refusals.
 MU_TEST(subghz_policy_budget_cut_test) {
     const uint32_t frequency = 868350000;
     bool level = false;
