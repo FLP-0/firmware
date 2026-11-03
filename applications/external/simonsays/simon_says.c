@@ -594,6 +594,8 @@ int32_t simon_says_app_entry(void* p) {
                 //if(simon_state->is_new_highscore) {
                 //  save_game(simon_state);
                 //}
+                // The draw callback waits for this mutex with the GUI locked
+                furi_mutex_release(simon_state->mutex);
                 break;
             }
 

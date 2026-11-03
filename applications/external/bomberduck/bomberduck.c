@@ -447,6 +447,8 @@ int32_t bomberduck_app(void* p) {
                 }
             } else if(event.type == InputTypeLong) {
                 if(event.key == InputKeyBack) {
+                    // The draw callback waits for this mutex with the GUI locked
+                    furi_mutex_release(bomber_state->mutex);
                     break;
                 }
             }
@@ -632,12 +634,12 @@ int32_t bomberduck_app(void* p) {
     // Return to normal backlight settings
     notification_message_block(notification, &sequence_display_backlight_enforce_auto);
     furi_record_close(RECORD_NOTIFICATION);
-    // Специальная очистка памяти, занимаемой очередью
-    furi_message_queue_free(event_queue);
-
     // Чистим созданные объекты, связанные с интерфейсом
     gui_remove_view_port(gui, view_port);
     view_port_free(view_port);
+
+    // Специальная очистка памяти, занимаемой очередью
+    furi_message_queue_free(event_queue);
 
     furi_mutex_free(bomber_state->mutex);
     furi_record_close(RECORD_GUI);
