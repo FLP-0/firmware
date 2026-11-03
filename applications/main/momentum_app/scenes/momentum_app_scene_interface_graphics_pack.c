@@ -36,7 +36,9 @@ bool momentum_app_scene_interface_graphics_pack_on_event(void* context, SceneMan
         consumed = true;
         strlcpy(
             momentum_settings.asset_pack,
-            event.event == 0 ? "" : *CharList_get(app->asset_pack_names, event.event - 1),
+            // An empty value is not read back, which would bring the Sillage pack back on restart.
+            // A name with no folder behind it falls back to the base assets.
+            event.event == 0 ? "Default" : *CharList_get(app->asset_pack_names, event.event - 1),
             ASSET_PACKS_NAME_LEN);
         app->asset_pack_index = event.event;
         app->save_settings = true;
