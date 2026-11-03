@@ -118,6 +118,22 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 - **Passeport :** une page d'origine (budget radio, version) remplace celui de RogueMaster.
 - **Usurpation :** la scène Spoof de Momentum n'avait pas d'écran MAC ou numéro de série à retirer.
 
+## Vérifications de `slg-004`
+
+`slg-004` reprend `slg-003` et corrige la sortie de Bomberduck et de Simon Says. **Il n'a pas encore été installé sur un Flipper.** Les résultats ci-dessous viennent d'un Flipper sous `slg-002`, dont les apps sont celles de `slg-002`, sauf les deux versions corrigées, envoyées à part.
+
+**70 apps qui n'émettent pas, ouvertes puis fermées par le port série :**
+- **68 apps :** elles s'ouvrent et se ferment, sans redémarrage ni perte de plus de 512 octets de mémoire. Ce test ne les utilise pas : il vérifie seulement qu'elles se chargent et se quittent.
+- **Bomberduck et Simon Says :** leur sortie par appui long sur Retour gardait un verrou que l'écran attend, ce qui peut bloquer toute l'interface. Sur Bomberduck, l'app restait ouverte, l'écran ne répondait plus, puis le port série non plus. Le Flipper a ensuite redémarré, sans qu'on sache si c'était automatique ou à la main. Corrigées, les deux apps se ferment 5 fois sur 5. L'ancienne version de Simon Says n'a pas été lancée : elle a le même défaut dans son code. Bomberduck vide aussi sa file d'événements après avoir retiré son affichage, et non plus avant.
+- **Quadrastic :** pas de bug. Le moteur de jeu lit les touches une fois par image, donc un appui et un relâchement simulés ensemble sont perdus. Un appui espacé de 200 ms la ferme.
+- **Premier passage :** 4inrow et Arkanoid se sont fermées d'elles-mêmes, Arkanoid a perdu 2400 octets et Asteroids a été refusée parce que Passeport était ouvert. Rien de cela ne s'est reproduit au passage suivant. Le script n'envoyait aucune touche à ce moment-là, et la cause n'est pas établie.
+
+**Une recherche dans le code de `applications/external` :** elle cherche les sorties avec un verrou encore pris, et ne trouve que ces deux apps. Elle reste approximative. Elle signale aussi 23 apps qui vident leur file d'événements avant de retirer leur affichage, à relire une par une. La fenêtre est très courte et aucune n'a été corrigée, sauf Bomberduck.
+
+**Deux vraies émissions, par erreur :** `sillage_device_check.py --refusals` demandait 434 790 001 Hz et 868 550 001 Hz en attendant un refus. Le CC1101 arrondit vers le bas par pas de 397 Hz et se cale sur 434 789 855 Hz et 868 549 804 Hz, dans les bandes. Le contrôle a donc accepté, et le Flipper a émis un code de test une fois sur chaque fréquence, soit environ 50 ms par émission d'après le calcul, sans mesure. Le script utilise maintenant des fréquences qui restent hors bande après l'arrondi, le vérifie avant d'envoyer et s'arrête au premier refus manquant. Cette version n'a pas encore tourné sur l'appareil : le refus juste au-dessus des deux bornes hautes reste à confirmer.
+
+**Limite découverte :** le contrôle porte sur la fréquence de la porteuse, sans marge aux bords. Une porteuse à 145 Hz du bord reste acceptée, alors que le signal modulé et la tolérance du quartz peuvent déborder de la bande.
+
 ## Vérifications de `slg-003`
 
 `slg-003` ajoute 14 correctifs d'Unleashed, dont 4 viennent aussi de l'officiel, le budget radio qui survit au redémarrage, les protections listées plus haut et l'identité visuelle. **Il n'a pas encore été installé sur un Flipper : rien de ce qui suit n'a tourné sur l'appareil.**
