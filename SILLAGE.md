@@ -143,8 +143,8 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
   - `.bt.keys` a changé : voir ci-dessous.
 
 **Problèmes trouvés sur l'appareil :**
-- **Appairages Bluetooth effacés :** `.bt.keys` est passé de 448 à 44 octets. La cause probable est la suite `bt` des tests unitaires. `bt_test_delete_generates_new_keys_and_not_legacy` appelle `bt_keys_storage_delete()`, qui efface la vraie base d'appairage de la puce, même quand le test vise son propre fichier. Ce test vient de l'officiel (`0d5beedb0`, #4240). La date du changement n'a pas pu être contrôlée.
-- **CLI bloqué :** il ne répond plus depuis l'ouverture des 5 FAP installées avant le flash, compilées pour un autre firmware. On ne sait ni laquelle est en cause, ni si l'appareil lui-même est figé.
+- **Appairages Bluetooth effacés, puis restaurés :** `.bt.keys` est passé de 448 à 44 octets. La cause probable est la suite `bt` des tests unitaires. `bt_test_delete_generates_new_keys_and_not_legacy` appelle `bt_keys_storage_delete()`, qui efface la vraie base d'appairage de la puce, même quand le test vise son propre fichier. Ce test vient de l'officiel (`0d5beedb0`, #4240). La cause n'est pas confirmée : `storage timestamp` renvoie la même heure pour tous les fichiers. Le fichier a été restauré depuis la sauvegarde, et les clés racines n'avaient pas changé. Après redémarrage, il reste identique à la sauvegarde et le Bluetooth répond. Il reste à vérifier qu'un appareil appairé se reconnecte.
+- **Port série et menu bloqués :** le blocage a commencé à l'ouverture des 5 FAP installées avant le flash, lancées par `loader open`. L'écran d'accueil marchait, mais ni le CLI ni, selon l'utilisateur, le redémarrage par le menu. Le menu et `loader open` passent par le service `loader`, qui est donc le suspect, sans preuve. On ne sait pas quelle app est en cause. Seul `Gauche + Retour`, câble USB débranché, a débloqué l'appareil.
 
 **Pas encore fait :**
 - émission autorisée à 433,92 MHz, refus d'un code tournant et refus sur CC1101 externe
