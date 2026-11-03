@@ -130,7 +130,10 @@ def main():
         time.sleep(0.2)
 
     if frame is None:
-        sys.exit("No frame received")
+        sys.exit(
+            "No frame received: the GUI may be stuck, and the serial port with it. "
+            "Hold Left + Back on the Flipper to restart it"
+        )
     to_image(frame, args.scale).save(args.output)
     print(f"Saved {args.output}")
 
