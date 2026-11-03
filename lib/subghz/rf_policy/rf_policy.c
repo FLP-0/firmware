@@ -179,7 +179,8 @@ void rf_policy_snapshot_save(
         used |= units << (i * RF_POLICY_SNAPSHOT_BAND_BITS);
     }
     snapshot->time_s = rtc_s;
-    snapshot->used = used | (rf_policy_snapshot_check(rtc_s, used) << RF_POLICY_SNAPSHOT_CHECK_POS);
+    snapshot->used = used |
+                     (rf_policy_snapshot_check(rtc_s, used) << RF_POLICY_SNAPSHOT_CHECK_POS);
 }
 
 bool rf_policy_snapshot_restore(
@@ -200,9 +201,10 @@ bool rf_policy_snapshot_restore(
     for(size_t i = 0; i < RF_POLICY_BAND_COUNT; i++) {
         RfPolicyBudget* budget = &policy->budget[i];
         rf_policy_advance(budget, now_ms);
-        const uint32_t units =
-            (used >> (i * RF_POLICY_SNAPSHOT_BAND_BITS)) & RF_POLICY_SNAPSHOT_BAND_MAX;
-        const size_t slot = (budget->head + RF_POLICY_SLOT_COUNT - age_slots) % RF_POLICY_SLOT_COUNT;
+        const uint32_t units = (used >> (i * RF_POLICY_SNAPSHOT_BAND_BITS)) &
+                               RF_POLICY_SNAPSHOT_BAND_MAX;
+        const size_t slot =
+            (budget->head + RF_POLICY_SLOT_COUNT - age_slots) % RF_POLICY_SLOT_COUNT;
         budget->used_ms[slot] = units * RF_POLICY_SNAPSHOT_UNIT_MS;
     }
     return true;

@@ -90,4 +90,3 @@ App(
     requires=["cli"],
     sources=["subghz_cli.c", "helpers/subghz_chat.c"],
 )
-

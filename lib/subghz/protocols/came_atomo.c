@@ -95,7 +95,8 @@ void* subghz_protocol_encoder_came_atomo_alloc(SubGhzEnvironment* environment) {
     instance->generic.protocol_name = instance->base.protocol->name;
 
     instance->encoder.repeat = 1;
-    instance->encoder.size_upload = 1024; // worst case 993: 8 parcels x 60 manchester bits, 2 writes per bit
+    instance->encoder.size_upload =
+        1024; // worst case 993: 8 parcels x 60 manchester bits, 2 writes per bit
     instance->encoder.upload = malloc(instance->encoder.size_upload * sizeof(LevelDuration));
     instance->encoder.is_running = false;
     return instance;

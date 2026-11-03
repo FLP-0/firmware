@@ -52,7 +52,10 @@ failures = []
 
 
 def check(name, condition, detail=""):
-    print(f"{'ok  ' if condition else 'FAIL'} {name}" + (f": {detail}" if detail and not condition else ""))
+    print(
+        f"{'ok  ' if condition else 'FAIL'} {name}"
+        + (f": {detail}" if detail and not condition else "")
+    )
     if not condition:
         failures.append(name)
 
@@ -85,15 +88,26 @@ def check_apps():
     present = [app for app in REMOVED_APPS if (external / app).exists()]
     check("removed apps are absent", not present, ", ".join(present))
 
-    manifests = "\n".join(path.read_text(errors="ignore") for path in external.rglob("application.fam"))
+    manifests = "\n".join(
+        path.read_text(errors="ignore") for path in external.rglob("application.fam")
+    )
     appids = set(re.findall(r'appid="([^"]+)"', manifests))
-    check("removed appids are absent", not appids & set(REMOVED_APPS), ", ".join(appids & set(REMOVED_APPS)))
+    check(
+        "removed appids are absent",
+        not appids & set(REMOVED_APPS),
+        ", ".join(appids & set(REMOVED_APPS)),
+    )
 
-    check("apps are not a submodule", "applications/external" not in read(".gitmodules"))
+    check(
+        "apps are not a submodule", "applications/external" not in read(".gitmodules")
+    )
     assets = external / "esp_flasher/resources/apps_data/esp_flasher/assets"
     check("ESP Flasher has no Marauder", not (assets / "marauder").exists())
     check("ESP Flasher has no Wardriver", not (assets / "wardriver").exists())
-    check("debug carrier app is absent", not (ROOT / "applications/debug/subghz_test").exists())
+    check(
+        "debug carrier app is absent",
+        not (ROOT / "applications/debug/subghz_test").exists(),
+    )
 
 
 def check_hal():
@@ -101,9 +115,15 @@ def check_hal():
 
     for setter in ("extended_range", "bypass_region"):
         body = function_body(hal, f"furi_hal_subghz_set_{setter}") or ""
-        check(f"set_{setter} has no effect", body.strip() == "UNUSED(enabled);", body.strip())
+        check(
+            f"set_{setter} has no effect",
+            body.strip() == "UNUSED(enabled);",
+            body.strip(),
+        )
         body = function_body(hal, f"furi_hal_subghz_get_{setter}") or ""
-        check(f"get_{setter} stays false", body.strip() == "return false;", body.strip())
+        check(
+            f"get_{setter} stays false", body.strip() == "return false;", body.strip()
+        )
     body = function_body(hal, "furi_hal_subghz_set_rolling_counter_mult") or ""
     check("counter step has no effect", body.strip() == "UNUSED(mult);", body.strip())
     body = function_body(hal, "furi_hal_subghz_get_rolling_counter_mult") or ""
@@ -112,28 +132,45 @@ def check_hal():
     switches = len(re.findall(r"\bcc1101_switch_to_tx\(", hal))
     check("internal radio has one TX switch", switches == 1, str(switches))
     body = function_body(hal, "furi_hal_subghz_tx") or ""
-    gate, switch = body.find("furi_hal_subghz_policy_tx_open()"), body.find("cc1101_switch_to_tx(")
+    gate, switch = body.find("furi_hal_subghz_policy_tx_open()"), body.find(
+        "cc1101_switch_to_tx("
+    )
     check("TX switch is behind the gate", 0 <= gate < switch, body.strip()[:80])
 
     body = function_body(hal, "furi_hal_subghz_start_async_tx") or ""
-    gate, allocation = body.find("furi_hal_subghz_policy_tx_open()"), body.find("malloc(")
+    gate, allocation = body.find("furi_hal_subghz_policy_tx_open()"), body.find(
+        "malloc("
+    )
     check("async TX is refused before allocating", 0 <= gate < allocation)
-    check("async TX reads its allowance", "furi_hal_subghz_policy_get_tx_allowance_us()" in body)
+    check(
+        "async TX reads its allowance",
+        "furi_hal_subghz_policy_get_tx_allowance_us()" in body,
+    )
 
     body = function_body(hal, "furi_hal_subghz_async_tx_refill") or ""
     check("async TX is cut at the budget", "allowance_us" in body)
 
     for name in ("idle", "rx", "sleep", "shutdown", "reset"):
         body = function_body(hal, f"furi_hal_subghz_{name}") or ""
-        check(f"{name} ends the airtime count", "furi_hal_subghz_policy_tx_close()" in body)
+        check(
+            f"{name} ends the airtime count",
+            "furi_hal_subghz_policy_tx_close()" in body,
+        )
 
     body = function_body(hal, "furi_hal_subghz_load_patable") or ""
     check("PA table is checked", "rf_policy_patable_sanitize" in body)
     pa_writes = len(re.findall(r"\bcc1101_set_pa_table\(", hal))
     check("PA table has one write path", pa_writes == 1, str(pa_writes))
-    for name in ("furi_hal_subghz_load_custom_preset", "furi_hal_subghz_load_registers"):
+    for name in (
+        "furi_hal_subghz_load_custom_preset",
+        "furi_hal_subghz_load_registers",
+    ):
         body = function_body(hal, name) or ""
-        check(f"{name} filters the PA table", "furi_hal_subghz_write_preset_reg" in body and "cc1101_write_reg" not in body)
+        check(
+            f"{name} filters the PA table",
+            "furi_hal_subghz_write_preset_reg" in body
+            and "cc1101_write_reg" not in body,
+        )
 
     gated = []
     for path in source_files():
@@ -145,22 +182,36 @@ def check_hal():
 
 def check_external_radio():
     driver = read("applications/drivers/subghz/cc1101_ext/cc1101_ext.c")
-    check("external radio never opens TX", not re.search(r"regulation\s*=\s*SubGhzDeviceCC1101ExtRegulationTxRx", driver))
+    check(
+        "external radio never opens TX",
+        not re.search(r"regulation\s*=\s*SubGhzDeviceCC1101ExtRegulationTxRx", driver),
+    )
     body = function_body(driver, "subghz_device_cc1101_ext_check_tx") or ""
-    check("external radio reports receive only", "SubGhzTxBlockedExternal" in body and "SubGhzTxAllowed" not in body)
+    check(
+        "external radio reports receive only",
+        "SubGhzTxBlockedExternal" in body and "SubGhzTxAllowed" not in body,
+    )
 
 
 def check_region():
     region = read("targets/f7/furi_hal/furi_hal_region.c")
     policy = read("lib/subghz/rf_policy/rf_policy.c")
     body = function_body(region, "furi_hal_region_get") or ""
-    check("region is always EU", body.strip() == "return &furi_hal_region_eu;", body.strip())
+    check(
+        "region is always EU",
+        body.strip() == "return &furi_hal_region_eu;",
+        body.strip(),
+    )
     body = function_body(region, "furi_hal_region_set") or ""
     check("region cannot be set", body.strip() == "UNUSED(region);", body.strip())
 
     region_bands = re.findall(r"\.start = (\d+),\s*\.end = (\d+),", region)
     policy_bands = re.findall(r"\.start_hz = (\d+), \.end_hz = (\d+),", policy)
-    check("region table and policy agree", region_bands == policy_bands, f"{region_bands} {policy_bands}")
+    check(
+        "region table and policy agree",
+        region_bands == policy_bands,
+        f"{region_bands} {policy_bands}",
+    )
     check(
         "duty limits match the decision",
         re.findall(r"\.duty_permille = (\d+),", policy) == ["100", "10"],
@@ -176,22 +227,33 @@ def check_rolling_codes():
     wrong = []
     for path in (ROOT / "lib/subghz/protocols").glob("*.c"):
         text = path.read_text(errors="ignore")
-        if "rolling_counter_mult" in text and not re.search(r"\.type\s*=\s*SubGhzProtocolTypeDynamic", text):
+        if "rolling_counter_mult" in text and not re.search(
+            r"\.type\s*=\s*SubGhzProtocolTypeDynamic", text
+        ):
             wrong.append(path.name)
     check("counter protocols are all marked dynamic", not wrong, ", ".join(wrong))
 
     scene = read("applications/main/subghz/scenes/subghz_scene_receiver.c")
-    check("repeater is forced off", "subghz->repeater = SubGhzRepeaterStateOff;" in scene)
+    check(
+        "repeater is forced off", "subghz->repeater = SubGhzRepeaterStateOff;" in scene
+    )
     # The settings file keeps its "Repeater" key so old files still load, the menu is gone
-    scenes = "\n".join(path.read_text(errors="ignore") for path in (ROOT / "applications/main/subghz/scenes").glob("*.c"))
+    scenes = "\n".join(
+        path.read_text(errors="ignore")
+        for path in (ROOT / "applications/main/subghz/scenes").glob("*.c")
+    )
     check("repeater has no menu item", '"Repeater"' not in scenes)
     scene = read("applications/main/subghz/scenes/subghz_scene_set_type.c")
-    check("Add Manually lists static protocols only", "gen_info.type != GenData" in scene)
+    check(
+        "Add Manually lists static protocols only", "gen_info.type != GenData" in scene
+    )
     cli = read("applications/main/subghz/subghz_cli.c")
     body = function_body(cli, "subghz_cli_command_tx_carrier") or ""
     check(
         "CLI carrier stops at the budget",
-        re.search(r"while\([^{;]*furi_hal_subghz_tx_is_within_budget\(\)[^{;]*\)\s*\{", body),
+        re.search(
+            r"while\([^{;]*furi_hal_subghz_tx_is_within_budget\(\)[^{;]*\)\s*\{", body
+        ),
     )
 
 
@@ -201,7 +263,11 @@ def check_strings():
         if "applications/external" in path.as_posix():
             continue
         text = path.read_text(errors="ignore")
-        found += [f"{path.relative_to(ROOT)}: {item}" for item in REMOVED_STRINGS if item in text]
+        found += [
+            f"{path.relative_to(ROOT)}: {item}"
+            for item in REMOVED_STRINGS
+            if item in text
+        ]
     check("no unlock or spoofing screen is back", not found, "; ".join(found))
 
     bad_usb = read("applications/main/bad_usb/helpers/ducky_script.c")
@@ -210,12 +276,20 @@ def check_strings():
 
 
 def check_identity():
-    check("firmware origin is Sillage", 'FIRMWARE_ORIGIN = "Sillage"' in read("fbt_options.py"))
-    check("apps keep the Momentum APIs", '"FW_ORIGIN_Momentum"' in read("firmware.scons"))
+    check(
+        "firmware origin is Sillage",
+        'FIRMWARE_ORIGIN = "Sillage"' in read("fbt_options.py"),
+    )
+    check(
+        "apps keep the Momentum APIs", '"FW_ORIGIN_Momentum"' in read("firmware.scons")
+    )
     check("upstream license is kept", (ROOT / "LICENSE").is_file())
     check("upstream AGENTS.md is kept", (ROOT / "AGENTS.md").is_file())
     check("modification notice exists", "GPL-3.0" in read("SILLAGE.md"))
-    check("legal notice is on the device", "about_screen_sillage" in read("applications/settings/about/about.c"))
+    check(
+        "legal notice is on the device",
+        "about_screen_sillage" in read("applications/settings/about/about.c"),
+    )
 
 
 def main():
