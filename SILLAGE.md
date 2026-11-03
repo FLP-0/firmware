@@ -129,6 +129,7 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 - **Tests du module radio :** 2275 contrôles, 0 échec, avec ASan et UBSan. Ils couvrent les limites exactes de la marge, les 69 canaux LPD433 et la liste de fréquences par défaut, avec l'arrondi de la puce. 13 bugs injectés exprès dans ce code : les 13 détectés, dont un par la compilation.
 - **Audit statique :** tous les contrôles passent, dont deux nouveaux sur la marge.
 - **`./fbt lint` et `./fbt lint_py` :** aucune erreur.
+- **`./fbt fap_dist`, puis `./fbt updater_package` :** réussis, 210 pages de flash pour le firmware. Le paquet contient 227 apps et le pack Sillage, sans les ressources des tests unitaires. Lancées dans une même commande, ces deux étapes se sont gênées et ont échoué sur 3 copies vers `dist` : lance-les l'une après l'autre.
 
 **À vérifier sur l'appareil :**
 - `sillage_device_check.py --refusals`, qui demande 4 fréquences dans la marge à partir de `slg-005` et jamais avant, puisqu'elles émettraient vraiment
