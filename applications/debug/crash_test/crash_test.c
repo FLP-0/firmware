@@ -30,8 +30,10 @@ typedef enum {
 } CrashTestSubmenu;
 
 static void crash_test_null_pointer(void) {
-    uint32_t* volatile pointer = NULL;
-    *pointer = 0; // should crash here // -V522
+    // Faults inside the firmware, so that sillage_crash.py can name the code at the saved PC
+    const char* volatile pointer = NULL;
+    volatile size_t size = strlen(pointer); // should crash here // -V575
+    UNUSED(size);
 
     // If we got here, the MPU didn't catch it
     furi_crash("Test failed, should've crashed with \"NULL pointer dereference\" error");
