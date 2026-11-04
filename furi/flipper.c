@@ -173,7 +173,7 @@ void flipper_init(void) {
 
 #ifndef FURI_RAM_EXEC
     Canvas* canvas = canvas_init();
-    canvas_draw_icon(canvas, 33, 16, &I_Updating_Logo_62x15);
+    canvas_draw_icon(canvas, 12, 9, &I_Sillage_Boot_104x26);
     if(furi_hal_is_normal_boot()) {
         canvas_draw_icon(canvas, 19, 44, &I_SDcardMounted_11x8);
     }

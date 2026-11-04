@@ -35,7 +35,7 @@ L'écran fait 128×64 pixels, en noir sur un rétroéclairage orange. Il n'y a p
 - **Polices :** celles du firmware, `helvB08` pour les titres et `haxrcorp4089` pour le reste. Le pack ne les remplace pas, pour que rien ne perde en lisibilité. Les diapositives les réutilisent lettre pour lettre.
 - **Langue :** l'anglais à l'écran, comme le reste de l'interface. Le français dans la documentation.
 - **Icônes :** chacune garde les dimensions de celle qu'elle remplace et laisse libre la zone où l'écran écrit son texte.
-- **La jauge :** une rangée de chevrons indique le temps d'émission. Ceux qui sont passés s'effacent en trame.
+- **La jauge :** une rangée de chevrons indique le temps d'émission. Ceux qui sont passés deviennent pointillés.
 
 ## Le ton
 
@@ -54,19 +54,22 @@ Pas de blague de pirate, de tête de mort, d'argot ou d'emoji. Sillage est un ou
 
 | | |
 |---|---|
-| ![Kelvin](da/Sillage_Kelvin_128x64.gif) | **Kelvin.** L'aileron traverse l'écran. Le sillage s'ouvre, écume, puis se dissout. |
-| ![Houle](da/Sillage_Houle_128x64.gif) | **Houle.** Trois plans de vagues écumantes sous un croissant de lune, dont la lumière se brise sur l'eau. |
-| ![Phare](da/Sillage_Phare_128x64.gif) | **Phare.** Le faisceau balaie la nuit et sa lumière court sur la mer. Fond noir. |
-| ![Temps](da/Sillage_Temps_128x64.gif) | **Temps.** Un mât émet, la jauge se remplit, les derniers arcs s'éloignent, puis tout s'efface. C'est le budget radio. |
-| ![Banc](da/Sillage_Banc_128x64.gif) | **Banc.** Sous la surface, des rais de lumière, des poissons qui battent de la queue, des algues et des bulles. |
-| ![Ronds](da/Sillage_Ronds_128x64.gif) | **Ronds.** Deux gouttes tombent. Leurs ronds se croisent, puis s'effacent. |
-| ![Écoute](da/Sillage_Ecoute_128x64.gif) | **Écoute.** Un spectre et sa cascade : la réception, toujours permise. |
+| ![Kelvin](da/Sillage_Kelvin_128x64.gif) | **Kelvin.** L'aileron traverse l'écran. Son sillage reste là où il a coupé l'eau, s'ouvre et s'amincit. |
+| ![Houle](da/Sillage_Houle_128x64.gif) | **Houle.** Trois plans de vagues sous un croissant de lune. L'aileron suit la vague du milieu, et la lune trace un chemin sur l'eau. |
+| ![Phare](da/Sillage_Phare_128x64.gif) | **Phare.** Vu de côté, le faisceau raccourcit, éclate vers nous, puis passe de l'autre côté. Fond noir. |
+| ![Temps](da/Sillage_Temps_128x64.gif) | **Temps.** Un mât émet et la jauge descend. Une fois vide, le silence, jusqu'à ce qu'elle se remplisse. C'est le budget radio. |
+| ![Banc](da/Sillage_Banc_128x64.gif) | **Banc.** Sous la surface, un banc traverse, les algues se balancent et des bulles montent. |
+| ![Ronds](da/Sillage_Ronds_128x64.gif) | **Ronds.** Deux gouttes tombent sur un étang. Leurs ronds se croisent, puis l'eau redevient calme. |
+| ![Écoute](da/Sillage_Ecoute_128x64.gif) | **Écoute.** Un spectre et sa cascade, avec trois signaux nets et rien d'autre : la réception, toujours permise. |
 | ![Bouée](da/Sillage_Bouee_128x64.gif) | **Bouée.** À l'aube, une bouée oscille et clignote, une mouette passe. |
-| ![Abysse](da/Sillage_Abysse_128x64.gif) | **Abysse.** Un aileron passe dans le noir, et le plancton s'allume sur son passage. Fond noir. |
+| ![Abysse](da/Sillage_Abysse_128x64.gif) | **Abysse.** Un aileron passe dans le noir. Le plancton qu'il réveille dessine son sillage, puis s'éteint point par point. Fond noir. |
 
 Les règles :
 
-- 6 à 8 images par seconde, 30 à 40 images.
+- 4 images par seconde, 32 à 54 images. Le LCD est lent : l'officiel tourne à 2 images par seconde. Ce choix vient de cette comparaison, il n'a pas été mesuré sur l'écran.
+- Des silhouettes pleines, plutôt que des pixels isolés qui bougent.
+- La trame reste fixe à l'écran. Seuls ses bords bougent.
+- Rien d'important dans les 13 lignes du haut : la barre d'état les couvre.
 - Une boucle sans saut : chaque plan fait un nombre entier de cycles.
 - Deux écrans seulement à fond noir : Phare et Abysse.
 - Une seule idée par animation, sans texte ni bulle.

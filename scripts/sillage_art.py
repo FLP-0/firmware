@@ -559,422 +559,477 @@ def mark(canvas, x, y, size=32):
 # ---------------------------------------------------------------- Desktop animations
 
 
-def anim_kelvin(frames=40):
-    """A fin crosses the frame from above: the wake grows, foams, then dissolves"""
+# The LCD is slow: the official animations run at 2 frames per second, so fast motion only smears.
+# Everything here runs at 4, with solid shapes, and a dither that stays put on the screen.
+ANIM_RATE = 4
+
+# The status bar covers the rows above this one on the desktop
+SKY_TOP = 14
+
+
+def ring(canvas, cx, cy, rx, ry, value=INK, dash=0):
+    """An unbroken ellipse. With `dash`, every other arc of that many degrees is left out"""
+    steps = max(16, (rx + ry) * 8)
+    for i in range(steps):
+        degrees = 360 * i / steps
+        if dash and int(degrees // dash) % 2:
+            continue
+        a = math.radians(degrees)
+        canvas.set(round(cx + rx * math.cos(a)), round(cy + ry * math.sin(a)), value)
+
+
+def wave_height(x, base, amp, period, phase):
+    return base + round(amp * math.sin(2 * math.pi * x / period - phase))
+
+
+def anim_kelvin(frames=54):
+    """A fin crosses from left to right. Its wake stays where it cut the water, opens and thins"""
     rng = random.Random(19)
     ripples = [
-        (rng.randrange(128), rng.randrange(4, 60), rng.choice((3, 4, 5)))
-        for _ in range(18)
+        (rng.randrange(124), rng.randrange(SKY_TOP + 2, 62), rng.choice((3, 4, 5)))
+        for _ in range(11)
     ]
+    length, speed, y = 72, 4, 39
     out = []
     for f in range(frames):
         c = Canvas()
         for rx, ry, rl in ripples:
-            drift = (rx - f * 128 // frames) % 128
-            bob = 1 if (f + rx) % 10 < 5 else 0
-            c.line(drift, ry + bob, drift + rl, ry + bob)
-        apex = -8 + f * 240 // frames
-        y = 34 + round(2 * math.sin(2 * math.pi * f / frames))
-        # Clear the water inside the wake so that the arms read clearly
-        for d in range(0, 96):
-            half = d // WAKE_RUN
-            for t in range(-half - 1, half + 2):
-                c.set(apex - d, y + t, PAPER)
-        wake(c, apex, y, 96)
-        # Foam churns along the first third of the arms, and never twice the same way
-        for d in range(4, 34):
-            off = d // WAKE_RUN
-            for sign in (-1, 1):
-                if (d * 7 + f * 3 + sign) % 5 == 0:
-                    c.set(apex - d, y + sign * (off + 2))
-        c.stamp(FIN_M, apex - 6, y - 8, keep_out=None)
-        c.line(apex - 9, y + 1, apex + 7, y + 1)
-        # Bow spray
-        for i in range(3):
-            c.set(apex + 8 + (f + i) % 3, y + 1 - (f + i * 2) % 3)
+            c.line(rx, ry, rx + rl, ry)
+        apex = -8 + f * speed
+        for d in range(0, length):
+            x, off = apex - d, d // WAKE_RUN
+            for t in range(-off, off + 1):
+                c.set(x, y + t, PAPER)
+            # The dashes belong to the water, so they do not crawl along the arm
+            if d < 26 or (d < 50 and x % 4 != 3) or x % 4 == 0:
+                c.set(x, y - off)
+                c.set(x, y + off)
+        # Crests stay in place too: they are born behind the fin and widen as it leaves
+        for crest in range(0, 240, 16):
+            d = apex - crest
+            if not 10 <= d < length - 6:
+                continue
+            half = (d // WAKE_RUN) * 3 // 4
+            for t in range(-half, half + 1):
+                if d < 44 or t % 2 == 0:
+                    c.set(crest + (t * t) // max(4, half), y + t)
+        c.stamp(FIN_L, apex - 12, y - 11 - (f // 3) % 2, keep_out=PAPER)
+        c.line(apex - 14, y + 1, apex + 5, y + 1)
+        c.set(apex + 7 + f % 2, y + f % 2)
         out.append(c)
-    return out, 8
+    return out, ANIM_RATE
 
 
 def anim_houle(frames=32):
-    """The swell under a dithered moon, its light broken on the water. Each layer loops exactly"""
+    """The swell under a crescent moon. A fin rides the middle wave, and the moon lights a path"""
     rng = random.Random(4)
-    stars = [(rng.randrange(128), rng.randrange(1, 20)) for _ in range(14)]
+    stars = [(rng.randrange(0, 84), rng.randrange(SKY_TOP, 30)) for _ in range(9)]
+    moon_x = 100
+    layers = ((36, 1.5, 56, 1), (44, 2.5, 72, 1), (53, 2.5, 44, 2))
     out = []
     for f in range(frames):
         t = f / frames
         c = Canvas()
         for i, (sx, sy) in enumerate(stars):
-            if (f + i * 5) % 16 < 12:
+            if (f + i * 5) % 16 < 14:
                 c.set(sx, sy)
-        c.disc(100, 14, 9)
-        c.disc(104, 11, 8, PAPER)
-        layers = ((31, 1.6, 42, 1), (40, 2.2, 54, 2), (50, 2.8, 70, 3))
-        crest_y = None
+        c.disc(moon_x, 23, 8)
+        c.disc(moon_x + 4, 20, 7, PAPER)
         for k, (base, amp, period, cycles) in enumerate(layers):
             phase = 2 * math.pi * cycles * t
+            if k == 1:
+                # Behind this wave, so that the water hides the foot of the fin
+                top = wave_height(58, base, amp, period, phase)
+                c.stamp(FIN_L, 50, top - len(FIN_L) + 3)
             for x in range(128):
-                yy = base + round(amp * math.sin(2 * math.pi * x / period - phase))
+                yy = wave_height(x, base, amp, period, phase)
                 for y in range(yy + 1, 64):
                     c.set(x, y, PAPER)
+                    if k and y > yy + 2:
+                        wobble = round(1.5 * math.sin(2 * math.pi * (t * 2 + y / 9)))
+                        if abs(x - moon_x - wobble) > (y - 40) // 7:
+                            c.dot(
+                                x, y, 0.25 if k == 1 else min(0.75, 0.4 + (y - yy) / 30)
+                            )
                 c.set(x, yy)
                 if k == 2:
-                    for y in range(yy + 3, 64):
-                        c.dot(x, y, min(0.75, (y - yy) / 26))
-                    # Foam where the front wave is at its highest
-                    if yy <= base - 2 and (x * 3 + f) % 4 == 0:
-                        c.set(x, yy - 1)
-                if k == 1:
-                    for y in range(yy + 2, min(yy + 7, 64)):
-                        c.dot(x, y, 0.14)
-                if k == 1 and x == 62:
-                    crest_y = yy
-            if k == 1:
-                bob = crest_y
-                fin_x = 52
-                for j, row in enumerate(FIN_L):
-                    for i, ch in enumerate(row):
-                        if ch == "#":
-                            c.set(fin_x + i, bob - len(FIN_L) + 2 + j)
-                for x in range(fin_x, fin_x + 17):
-                    yy = base + round(amp * math.sin(2 * math.pi * x / period - phase))
                     c.set(x, yy + 1)
-                    for y in range(yy + 2, yy + 4):
-                        c.set(x, y, PAPER)
-            # The moon's glitter, in paper, on the two nearest waves
-            if k >= 1:
-                for row in range(0, 4):
-                    y = base + 4 + row * 3
-                    half = 2 + row
-                    shift = round(2 * math.sin(2 * math.pi * (t * 2 + row / 4)))
-                    if (f // 2 + row) % 4 != 0:
-                        c.line(100 - half + shift, y, 100 + half + shift, y, PAPER)
         out.append(c)
-    return out, 6
+    return out, ANIM_RATE
 
 
-def anim_phare(frames=30):
-    """A lighthouse at night. The beam sweeps, stars pulse, and its light runs on the sea"""
+def anim_phare(frames=40):
+    """A lighthouse at night, seen from the side: the beam shortens, flashes at us, swings across"""
     rng = random.Random(11)
-    stars = [(rng.randrange(128), rng.randrange(0, 36)) for _ in range(22)]
+    stars = [(rng.randrange(128), rng.randrange(SKY_TOP, 42)) for _ in range(12)]
+    cx, lamp = 40, 20
+    edge = [rng.randrange(-1, 2) for _ in range(128)]
     out = []
     for f in range(frames):
         t = f / frames
+        angle = 2 * math.pi * t
+        reach = round(104 * abs(math.cos(angle)))
+        side = 1 if math.cos(angle) >= 0 else -1
+        # Follows the rotation, so that nothing pops when the beam is at its longest
+        bright = 0.55 + 0.45 * math.sin(angle)
         c = Canvas(paper=INK)
         for i, (sx, sy) in enumerate(stars):
-            if (f + i * 4) % 15 < 12:
+            if (f + i * 7) % 20 < 18:
                 c.set(sx, sy, PAPER)
-        cx, cy = 31, 21
-        angle = 360 * t
-        for spread_sign in (0, 180):
-            a0 = math.radians(angle + spread_sign)
-            for r in range(5, 112):
-                level = max(0.0, 0.85 - r / 130)
-                for w in range(-(r // 7), r // 7 + 1):
-                    ax = cx + r * math.cos(a0) - w * math.sin(a0)
-                    ay = cy - (r * math.sin(a0) + w * math.cos(a0)) * 0.55
-                    if ay < 46:
-                        c.dot(round(ax), round(ay), level, PAPER)
-        # Rock
-        for x in range(10, 56):
-            top = 52 - round(5 * math.sin(math.pi * (x - 10) / 46))
-            for y in range(top, 64):
-                c.set(x, y, INK)
-            c.set(x, top, PAPER)
-        # Tower
-        for y in range(25, 48):
-            half = 3 + (y - 25) // 7
-            for x in range(cx - half, cx + half + 1):
-                c.set(x, y, PAPER)
-            if 31 <= y < 35 or 40 <= y < 44:
-                for x in range(cx - half + 1, cx + half):
-                    c.set(x, y, INK)
-        c.box(cx - 3, 18, 7, 7, PAPER)
-        c.box(cx - 2, 19, 5, 5, INK)
-        c.box(cx - 1, 20, 3, 3, PAPER)
-        c.box(cx - 4, 16, 9, 2, PAPER)
-        c.set(cx, 15, PAPER)
-        # Sea, brighter where the beam touches it
-        glint = cx + 74 * abs(math.cos(math.radians(angle)))
-        for k, (base, cycles) in enumerate(((50, 1), (56, 2), (61, 3))):
+        # Beam: bright when it swings towards us, dim when it swings behind the tower
+        for dx in range(5, reach):
+            half = 1 + dx // 9
+            level = max(0.1, 0.85 - dx / 170) * bright
+            x = cx + side * dx
+            for w in range(-half, half + 1):
+                c.dot(x, lamp + w, level, PAPER)
+            if bright > 0.6:
+                c.set(x, lamp - half, PAPER)
+                c.set(x, lamp + half, PAPER)
+        # Sea, lit under the beam
+        for k, (base, period, shift) in enumerate(
+            ((49, 10, 1), (55, 8, -1), (61, 20, 1))
+        ):
             for x in range(128):
-                yy = base + round(
-                    1.5 * math.sin(2 * math.pi * x / 36 - 2 * math.pi * cycles * t + k)
-                )
-                if x < 56 and yy < 52 and k == 0:
-                    continue
-                if (x + k * 3) % 5 != 4:
+                yy = wave_height(x, base, 1, 32, 2 * math.pi * (t + k / 3))
+                lit = k == 0 and bright > 0.6 and 0 < side * (x - cx) < reach
+                if lit or (x + shift * f) % period < period * 7 // 10:
                     c.set(x, yy, PAPER)
-                if abs(x - glint) < 10 - k * 2 and x >= 56:
-                    c.set(x, yy + 1, PAPER)
+        # Rock
+        for y in range(46, 64):
+            half = 13 + (y - 46)
+            for x in range(cx - half, cx + half + 1):
+                c.set(x, y, INK)
+                c.dot(x, y, 0.25, PAPER)
+            if y == 46:
+                c.line(cx - half, y, cx + half, y, PAPER)
+            else:
+                c.set(cx - half + edge[y], y, PAPER)
+                c.set(cx + half + edge[y], y, PAPER)
+        # Tower, with its two dark bands
+        for y in range(24, 46):
+            half = 3 + (y - 24) // 8
+            c.line(cx - half, y, cx + half, y, PAPER)
+            if 29 <= y < 34 or 39 <= y < 44:
+                c.line(cx - half + 1, y, cx + half - 1, y, INK)
+        c.line(cx - 5, 23, cx + 5, 23, PAPER)
+        c.frame(cx - 3, 17, 7, 6, PAPER, cut=0)
+        c.box(cx - 2, 18, 5, 4, INK)
+        for i, half in enumerate((0, 2, 4)):
+            c.line(cx - half, 14 + i, cx + half, 14 + i, PAPER)
+        # The lamp: a burst when it faces us, dark when it faces away
+        glare = max(0.0, math.sin(angle))
+        if glare > 0.2:
+            c.box(cx - 2, 18, 5, 4, PAPER)
+        if glare > 0.8:
+            spike = round(14 * (glare - 0.8) / 0.2)
+            c.line(cx - 4 - spike, lamp, cx + 4 + spike, lamp, PAPER)
+            c.line(cx, lamp - 2 - spike // 2, cx, lamp + 2 + spike // 2, PAPER)
+            for d in range(1, spike // 3 + 1):
+                for sx, sy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+                    c.set(cx + sx * (3 + d), lamp + sy * (1 + d), PAPER)
+        elif glare > 0.2:
+            c.box(cx - 1, 19, 3, 2, INK)
+            c.set(cx, 19, PAPER)
         out.append(c)
-    return out, 6
+    return out, ANIM_RATE
 
 
 def anim_budget(frames=36):
-    """A mast sends arcs that travel out and fade, and chevrons count the airtime"""
+    """A mast sends pulses and the gauge runs down. Once it is empty, silence until it fills again"""
+    rng = random.Random(3)
+    ground = [rng.randrange(0, 2) for _ in range(128)]
+    pitch = 6
+    on_air = 24
+    gauge = 11
     out = []
     for f in range(frames):
         c = Canvas()
-        water_line(c, 52, phase=2 * math.pi * f / frames, amp=1, period=32)
         for x in range(128):
-            for y in range(55, 64):
-                c.dot(x, y, 0.08 + (y - 55) * 0.03)
-        mx, my = 30, 21
-        c.line(mx, my, mx, 51)
-        c.line(mx, my + 6, mx - 5, 51)
-        c.line(mx, my + 6, mx + 5, 51)
-        c.line(mx - 3, my + 14, mx + 3, my + 14)
-        c.line(mx - 4, my + 22, mx + 4, my + 22)
-        c.box(mx - 1, my - 1, 3, 3)
-        # Five arcs leave while the budget fills. Once emission stops, the last ones finish
-        # their way out: nothing is on air by the end of the loop
-        for emitted in range(0, 20, 4):
-            age = f - emitted
-            if age >= 0:
-                r = 4 + age * 3
-                level = max(0.0, 1 - r / 61)
-                if level:
-                    c.arc(mx, my, r, -55, 55, INK, level)
-        if f < 18 and f % 4 < 2:
-            c.disc(mx, my, 3)
-        filled = min(11, f * 11 // 18) if f < 18 else 11 - (f - 18) * 11 // 18
-        c.box(68, 37, 58, 12, PAPER)
-        chevrons(c, 70, 40, 11, height=7, gap=5, filled=filled)
-        c.line(68, 36, 125, 36)
-        c.line(68, 49, 125, 49)
+            top = 54 + ground[x]
+            c.set(x, top)
+            for y in range(top + 2, 64):
+                c.dot(x, y, 0.12 + (y - 54) * 0.05)
+        mx, my = 24, 24
+        c.line(mx - 5, 53, mx - 1, my + 4)
+        c.line(mx + 5, 53, mx + 1, my + 4)
+        c.line(mx, my, mx, my + 4)
+        for y, half in ((my + 11, 2), (my + 18, 3)):
+            c.line(mx - half, y, mx + half, y)
+        c.line(mx - 3, my + 18, mx + 2, my + 11)
+        # Rings do not travel: each lights in turn, which the LCD renders better
+        sending = False
+        for start in range(0, on_air, pitch):
+            age = f - start
+            for k in range(5):
+                if 0 <= age - k <= 1:
+                    c.arc(mx, my, 7 + k * 6, -38, 38)
+                    c.arc(mx, my, 8 + k * 6, -38, 38)
+            sending = sending or age in (0, 1)
+        c.disc(mx, my, 2 if sending else 1)
+        if f < on_air:
+            filled = gauge - f * gauge // on_air
+        else:
+            filled = (f - on_air + 1) * gauge // (frames - on_air)
+        c.frame(66, 38, 58, 13, cut=2)
+        chevrons(c, 68, 41, gauge, height=7, gap=5, filled=filled)
         out.append(c)
-    return out, 6
+    return out, ANIM_RATE
 
 
-def anim_banc(frames=36):
-    """Below the surface: light falls, a school swims by, kelp sways, bubbles rise"""
-    fish = (
-        (".###..#", "#.#####", ".###..#"),
-        (".###...", "#.#####", ".###.##"),
-        (".###.##", "#.#####", ".###..."),
+FISH_LEVEL = (
+    "..####...#.",
+    ".#######.##",
+    "#.#########",
+    ".#######.##",
+    "..####...#.",
+)
+
+FISH_UP = (
+    "..####...##",
+    ".#######.#.",
+    "#.########.",
+    ".#######...",
+    "..####.....",
+)
+
+FISH_DOWN = (
+    "..####.....",
+    ".#######...",
+    "#.########.",
+    ".#######.#.",
+    "..####...##",
+)
+
+
+def anim_banc(frames=48):
+    """Below the surface: a school crosses, kelp sways, light stays still and bubbles rise"""
+    school = (
+        (0, 0, 0.0),
+        (-15, -8, 1.3),
+        (-14, 8, 2.1),
+        (-30, -14, 3.4),
+        (-31, 1, 0.7),
+        (-29, 13, 4.2),
+        (-46, -5, 5.0),
     )
-    rng = random.Random(7)
-    school = [
-        (rng.randrange(0, 34), rng.randrange(-9, 10), rng.randrange(628) / 100)
-        for _ in range(9)
-    ]
-    bubbles = [(rng.randrange(128), rng.randrange(frames)) for _ in range(7)]
+    kelp = ((11, 26), (19, 15), (96, 20), (106, 31), (117, 15))
+    bubbles = ((26, 0), (90, 16), (112, 32))
+    speed = 4
     out = []
     for f in range(frames):
         t = f / frames
         c = Canvas()
-        # Shafts of light, leaning with the swell
-        for sx, width in ((24, 7), (66, 10), (104, 6)):
-            lean = 3 * math.sin(2 * math.pi * t + sx)
-            for y in range(11, 56):
-                d = (y - 11) / 45
-                x0 = sx + round(d * (14 + lean))
+        for sx, width in ((28, 8), (68, 10)):
+            for y in range(SKY_TOP + 4, 53):
+                d = (y - SKY_TOP) / 40
+                x0 = sx + round(d * 14)
                 for x in range(x0, x0 + width + round(d * 6)):
-                    c.dot(x, y, 0.16 * (1 - d))
-        water_line(c, 7, phase=2 * math.pi * t, amp=1, period=24)
-        water_line(c, 10, phase=-2 * math.pi * t, amp=1, period=31, level=0.5)
+                    c.dot(x, y, 0.13)
         for x in range(128):
-            bed = 58 + round(2 * math.sin(x / 11) + 1.5 * math.sin(x / 5.3))
-            for y in range(bed, 64):
-                c.dot(x, y, min(1.0, 0.35 + (y - bed) * 0.2))
+            c.set(x, wave_height(x, 15, 1, 24, 2 * math.pi * t))
+            bed = 57 + round(1.5 * math.sin(x / 11) + math.sin(x / 5.3))
             c.set(x, bed)
-        for bx, stems in ((14, 3), (84, 2), (112, 3)):
-            for s in range(stems):
-                base_x = bx + s * 5
-                height = 16 + s * 6
-                for h in range(height):
-                    sway = round((h / 8) * math.sin(2 * math.pi * t + s + h / 7))
-                    c.set(base_x + sway, 58 - h)
-                    if h % 5 == 2:
-                        c.set(base_x + sway + 1 + (h // 5) % 2 * -2, 58 - h)
-        cx = -30 + f * 190 // frames
+            for y in range(bed + 1, 64):
+                c.dot(x, y, min(1.0, 0.25 + (y - bed) * 0.17))
+        for bx, height in kelp:
+            for h in range(height):
+                sway = round(h / 11 * math.sin(2 * math.pi * t + bx + h / 8))
+                c.set(bx + sway, 56 - h)
+                c.set(bx + sway + 1, 56 - h)
+                if h % 6 == 3:
+                    c.set(bx + sway + (2 if h % 12 == 3 else -1), 55 - h)
+        lead = -6 + f * speed
         for i, (dx, dy, ph) in enumerate(school):
-            x = cx - dx
-            y = 32 + dy + round(2 * math.sin(2 * math.pi * t * 2 + ph))
-            tail = (0, 1, 0, 2)[(f + i) % 4]
-            c.box(x - 1, y - 1, 9, 5, PAPER)
-            c.stamp(fish[tail], x, y, flip=True)
+            y = 33 + dy + round(math.sin(2 * math.pi * t * 2 + ph))
+            flick = (f + i) % 4
+            sprite = (FISH_LEVEL, FISH_UP, FISH_LEVEL, FISH_DOWN)[flick]
+            c.stamp(sprite, lead + dx, y, flip=True, keep_out=PAPER)
         for bx, start in bubbles:
             age = (f - start) % frames
-            if age < 24:
-                y = 56 - age * 2
+            y = 54 - age * 2
+            if y > 18:
                 x = bx + round(math.sin(age / 2))
-                c.set(x, y)
-                if age > 10:
-                    c.set(x + 1, y)
-                    c.set(x, y - 1)
-                    c.set(x + 1, y - 1)
+                c.stamp(("###", "#.#", "###") if age > 8 else ("##", "##"), x, y)
         out.append(c)
-    return out, 6
+    return out, ANIM_RATE
 
 
-def ellipse(canvas, cx, cy, rx, ry, value=INK, level=1.0):
-    steps = max(12, rx * 5)
-    for i in range(steps):
-        a = 2 * math.pi * i / steps
-        canvas.dot(
-            round(cx + rx * math.cos(a)), round(cy + ry * math.sin(a)), level, value
-        )
-
-
-def anim_ronds(frames=32):
-    """Two drops fall on still water. Their rings meet, spread and fade to nothing"""
-    rng = random.Random(23)
-    ripples = [
-        (rng.randrange(120), rng.randrange(20, 62), rng.choice((3, 5, 7)))
-        for _ in range(12)
-    ]
-    drops = ((0, 48, 34, 1.0), (11, 88, 44, 0.8))
+def anim_ronds(frames=44):
+    """Two drops on a still pond. Their rings cross and fade, then the water is still again"""
+    drops = ((0, 48, 35), (16, 88, 46))
     out = []
     for f in range(frames):
         c = Canvas()
-        for i, (rx, ry, rl) in enumerate(ripples):
-            shift = round(math.sin(2 * math.pi * f / frames + i))
-            c.line(rx + shift, ry, rx + rl + shift, ry, INK, 0.5)
-        for start, x, y, strength in drops:
+        # Reeds in the corner stay still and give the water a scale
+        for rx, top, head in (
+            (6, 42, 8),
+            (11, 49, 6),
+            (16, 54, 0),
+            (120, 50, 6),
+            (124, 44, 8),
+        ):
+            c.line(rx, top, rx, 63)
+            if head:
+                c.box(rx - 1, top - head, 3, head)
+                c.set(rx, top - head - 1)
+        for start, x, y in drops:
             age = f - start
-            # The drop falls during the frames just before it lands, across the loop if needed
-            fall = (start - f) % frames
-            if 0 < fall <= 5:
-                c.box(x, y - fall * 7, 2, 3)
-            if age < 0:
-                continue
-            for ring in range(3):
-                ring_age = age - ring * 5
-                if ring_age <= 0:
-                    continue
-                rx = ring_age * 3
-                level = max(0.0, (1 - ring_age / 20) * strength)
-                if level:
-                    ellipse(c, x, y, rx, max(1, rx * 2 // 5), INK, min(1.0, level * 1.4))
-            if age < 4:
+            if -3 < age < 0:
+                c.box(x, y + age * 8 - 2, 2, 3)
+            if 0 <= age < 3:
                 for side in (-1, 1):
-                    c.set(x + side * (2 + age * 2), y - 3 + abs(age - 2))
-                    c.set(x + side * (1 + age), y - 5 + abs(age - 2) * 2)
+                    c.set(x + side * (2 + age * 2), y - 3 + age)
+                    c.set(x + side * (1 + age), y - 5 + age * 2)
+            for born in (0, 5, 10):
+                ring_age = age - born
+                if ring_age < 0:
+                    continue
+                rx = 3 + ring_age * 2
+                if ring_age < 8:
+                    ring(c, x, y, rx, max(1, rx * 2 // 5))
+                elif ring_age < 13:
+                    ring(c, x, y, rx, rx * 2 // 5, dash=15)
+                elif ring_age < 17:
+                    ring(c, x, y, rx, rx * 2 // 5, dash=5)
         out.append(c)
-    return out, 7
+    return out, ANIM_RATE
 
 
 def anim_ecoute(frames=40):
-    """Listening: a live spectrum above its waterfall. Receiving is free, and always allowed"""
+    """Listening: a spectrum above its waterfall, with three clear signals and nothing else"""
     rng = random.Random(31)
-    noise = [[rng.random() for _ in range(frames)] for _ in range(120)]
+    grass = [[rng.randrange(0, 3) for _ in range(120)] for _ in range(2)]
 
     def power(col, when):
         when %= frames
-        value = noise[col][when] * 0.22
         # A remote: short pulses on one channel
-        if when % 10 < 6 and when % 2 == 0 and abs(col - 22) <= 1:
-            value = 1.0
+        if abs(col - 21) <= 1 and when % 14 < 8 and when % 2 == 0:
+            return 1.0
         # A sensor: a narrow carrier that drifts gently
-        centre = 60 + round(3 * math.sin(2 * math.pi * when / frames))
-        if 8 <= when < 30 and abs(col - centre) <= 1:
-            value = max(value, 0.8 - abs(col - centre) * 0.25)
+        centre = 58 + round(3 * math.sin(2 * math.pi * when / frames))
+        if 6 <= when < 26 and abs(col - centre) <= 1:
+            return 0.8
         # A wide burst, once per loop
-        if 28 <= when < 36 and abs(col - 96) <= 7:
-            value = max(value, 0.7 - abs(col - 96) * 0.05)
-        return value
+        if 26 <= when < 34 and abs(col - 95) <= 8:
+            return 0.5
+        return 0.0
 
     out = []
     for f in range(frames):
         c = Canvas()
-        c.frame(2, 1, 124, 62, cut=2)
-        c.line(4, 27, 123, 27)
+        c.frame(2, 14, 124, 49, cut=2)
+        c.line(4, 35, 123, 35)
         for col in range(120):
-            height = round(power(col, f) * 20)
-            c.line(4 + col, 25, 4 + col, 25 - height)
-            for row in range(33):
+            x = 4 + col
+            level = power(col, f)
+            height = round(level * 16) + grass[f // 10 % 2][col]
+            if height:
+                c.line(x, 33, x, 33 - height)
+            for row in range(26):
                 level = power(col, f - row - 1)
-                if level > 0.18:
-                    c.dot(4 + col, 28 + row, min(1.0, level * 1.5) * (1 - row / 70))
+                if level:
+                    c.dot(x, 36 + row, 1.0 if level > 0.6 else level)
         out.append(c)
-    return out, 8
+    return out, ANIM_RATE
 
 
-def anim_bouee(frames=36):
+def anim_bouee(frames=48):
     """Dawn at sea: a buoy rocks and blinks, a gull crosses, the low sun lights the water"""
+    rng = random.Random(8)
+    horizon, sun_x = 34, 96
+    rows = [
+        (y, [(rng.randrange(48), rng.randrange(3, 6)) for _ in range(3)])
+        for y in range(horizon + 4, 64, 4)
+    ]
     out = []
     for f in range(frames):
         t = f / frames
         c = Canvas()
-        horizon = 30
-        for y in range(4, horizon):
-            for x in range(128):
-                d = math.hypot(x - 94, (y - horizon) * 1.6)
-                if d > 12:
-                    c.dot(x, y, max(0.0, 0.3 - d / 110))
-        c.disc(94, horizon, 12, PAPER)
-        c.arc(94, horizon, 12, 0, 180)
-        for y in range(horizon + 1, 64):
-            for x in range(128):
-                c.set(x, y, PAPER)
+        # Halo: its dither does not move, and it never climbs under the status bar
+        for y in range(SKY_TOP, horizon):
+            for x in range(sun_x - 26, min(128, sun_x + 27)):
+                d = math.hypot(x - sun_x, (y - horizon) * 1.4)
+                if 13 <= d < 26:
+                    c.dot(x, y, 0.3 - d / 110)
+        c.disc(sun_x, horizon, 11, PAPER)
+        c.arc(sun_x, horizon, 11, 0, 180)
         c.line(0, horizon, 127, horizon)
-        for row in range(horizon + 3, 64, 3):
-            spread = 4 + (row - horizon) // 2
-            for k in range(5):
-                x = (k * 41 + row * row * 7 + f * 128 // frames) % 128
-                c.line(x, row, x + 4 + k, row, INK, 0.6)
-            shift = round(2 * math.sin(2 * math.pi * (t + row / 16)))
-            c.line(94 - spread + shift, row, 94 + spread + shift, row, PAPER)
-            c.line(94 - spread // 2 + shift, row, 94 + spread // 2 + shift, row)
-        bob = round(2 * math.sin(2 * math.pi * t))
-        lean = round(2 * math.sin(2 * math.pi * t + 1))
-        bx, by = 34, 46 + bob
-        c.line(bx, by - 18, bx + lean, by - 28)
-        for j in range(16):
-            half = 2 + j // 3
-            x0 = bx + lean * (16 - j) // 16
-            c.box(x0 - half, by - 16 + j, half * 2 + 1, 1)
-            if 5 <= j < 9:
-                c.box(x0 - half + 1, by - 16 + j, half * 2 - 1, 1, PAPER)
-        c.box(bx + lean - 1, by - 31, 3, 3)
+        for y, dashes in rows:
+            for start, width in dashes:
+                # 48 pixels on a 48 frame loop: the pattern comes back exactly
+                for k in range(0, 128, 48):
+                    x = (start - f) % 48 + k
+                    c.line(x, y, x + width, y)
+            half = 3 + (y - horizon) // 3
+            shift = round(1.5 * math.sin(2 * math.pi * (t * 3 + y / 12)))
+            c.line(sun_x - half - 2 + shift, y, sun_x + half + 2 + shift, y, PAPER)
+            if (y // 4 + f // 6) % 2 == 0:
+                c.line(sun_x - half + shift, y, sun_x + half + shift, y)
+        bob = round(1.5 * math.sin(4 * math.pi * t))
+        lean = round(1.5 * math.sin(4 * math.pi * t + 1))
+        bx, by = 34, 48 + bob
+        # The buoy: a cone with a clear band, its mast and its light
+        for j in range(18):
+            half = 3 + j // 3
+            x0 = bx + lean * (18 - j) // 18
+            c.line(x0 - half, by - 18 + j, x0 + half, by - 18 + j)
+            if 5 <= j < 10:
+                c.line(x0 - half + 1, by - 18 + j, x0 + half - 1, by - 18 + j, PAPER)
+        tip = bx + lean * 3 // 2
+        c.line(bx + lean, by - 18, tip, by - 25)
+        c.box(tip - 1, by - 28, 3, 3)
         if f % 12 < 2:
-            c.arc(bx + lean, by - 30, 5, 0, 360)
-            c.arc(bx + lean, by - 30, 8, 0, 360, INK, 0.5)
+            c.line(tip - 4, by - 27, tip + 4, by - 27)
+            c.line(tip, by - 31, tip, by - 23)
         for x in range(bx - 13, bx + 14):
-            yy = by + round(math.sin(x / 3 + 2 * math.pi * t))
-            c.set(x, yy)
-            for y in range(yy + 1, min(64, by + 7)):
+            yy = by + round(math.sin(x / 3 + 4 * math.pi * t))
+            for y in range(yy + 1, min(64, by + 5)):
                 c.set(x, y, PAPER)
-        gx = -12 + f * 152 // frames
-        gy = 13 + round(2 * math.sin(4 * math.pi * t))
-        wing = (2, 1, -1, 1)[f % 4]
-        c.line(gx - 5, gy - wing, gx, gy)
-        c.line(gx, gy, gx + 5, gy - wing)
+            c.set(x, yy)
+        gx = -12 + f * 3
+        gy = 21 + round(2 * math.sin(2 * math.pi * t))
+        wing = 3 if (f // 2) % 2 else -1
+        c.line(gx - 6, gy - wing, gx, gy)
+        c.line(gx, gy, gx + 6, gy - wing)
         out.append(c)
-    return out, 6
+    return out, ANIM_RATE
 
 
-def anim_abysse(frames=40):
-    """In the deep, a fin passes unseen: only the plankton it wakes gives it away"""
+def anim_abysse(frames=48):
+    """In the deep, a fin passes: the plankton it wakes draws its wake, then goes out one by one"""
     rng = random.Random(41)
     plankton = [
-        (rng.randrange(128), rng.randrange(64), rng.randrange(628) / 100)
-        for _ in range(340)
+        (rng.randrange(128), rng.randrange(SKY_TOP, 64), rng.random())
+        for _ in range(700)
     ]
+    drift = [
+        (rng.randrange(128), rng.randrange(SKY_TOP, 60), rng.random() * 2 * math.pi)
+        for _ in range(9)
+    ]
+    y0, speed, length = 39, 4, 64
     out = []
     for f in range(frames):
         t = f / frames
         c = Canvas(paper=INK)
-        for i, (x, y, ph) in enumerate(plankton):
-            # The passage reaches this column when the fin does, then fades
-            passing = (x + 24) / 5
-            age = f - passing
-            path_y = 32 + 8 * math.sin(2 * math.pi * x / 128)
-            near = abs(y - path_y)
-            lit = 0 <= age < 9 and near < 7 + age * 2
-            if lit and (age < 4 or (i + f) % 2 == 0):
+        for x, y, ph in drift:
+            c.set(x, y + round(2 * math.sin(2 * math.pi * t + ph)), PAPER)
+        apex = -16 + f * speed
+        for x, y, seed in plankton:
+            d = apex - x
+            if not 2 <= d < length:
+                continue
+            off = abs(y - y0)
+            arm = d // WAKE_RUN
+            # Thick along the arms, thin inside, and each speck has its own moment to go out
+            if arm - 3 <= off <= arm + 1 and seed < 1.25 - d / length:
+                c.box(x, y, 2, 1, PAPER)
+            elif off < arm - 3 and seed < 0.22 * (1 - d / length):
                 c.set(x, y, PAPER)
-                if age < 2:
-                    c.set(x + 1, y, PAPER)
-            elif i % 9 == 0 and (f + i) % 20 < 5:
-                c.set(x, y + round(math.sin(2 * math.pi * t + ph)), PAPER)
-        fx = -24 + f * 5
-        fy = 32 + round(8 * math.sin(2 * math.pi * fx / 128))
-        c.stamp(FIN_M, fx - 6, fy - 8, PAPER)
+        c.stamp(FIN_L, apex - 12, y0 - 11, PAPER, keep_out=INK)
+        c.line(apex - 14, y0 + 1, apex + 5, y0 + 1, PAPER)
         out.append(c)
-    return out, 8
+    return out, ANIM_RATE
 
 
 ANIMATIONS = {
@@ -1059,34 +1114,31 @@ def icon(width, height):
 
 
 def passport_face(mood):
+    """The portrait is the sea: calm, swelling or in a storm, with the fin riding it"""
     c = icon(46, 49)
     c.frame2(0, 0, 46, 49, cut=2)
-    w = 30
+    water, amp = {"happy": (32, 1), "okay": (32, 2), "bad": (31, 3)}[mood]
     if mood == "happy":
         c.disc(34, 11, 5)
-        c.disc(34, 11, 3, PAPER)
-        water = w
-        amp = 1
     elif mood == "okay":
-        c.disc(34, 11, 5, INK, 0.5)
-        water = w + 1
-        amp = 2
+        for x, y, r in ((27, 12, 4), (33, 10, 5), (38, 13, 3)):
+            c.disc(x, y, r)
+        c.box(24, 14, 18, 2)
+        c.box(24, 16, 18, 1, PAPER)
     else:
-        water = w + 4
-        amp = 3
-        for i, x in enumerate(range(8, 44, 5)):
-            c.line(x, 5 + i % 3 * 2, x - 2, 11 + i % 3 * 2)
-        for x in range(6, 42):
-            c.dot(x, 3 + (x % 5 == 0), 0.6)
-    fin_y = water - 1
-    c.stamp(FIN_L, 15, fin_y - len(FIN_L) + 1)
+        for x in range(3, 43):
+            for y in range(3, 11):
+                c.dot(x, y, 0.5)
+        for x, y in ((9, 12), (17, 15), (25, 11), (33, 14), (40, 11)):
+            c.line(x, y, x - 2, y + 6)
+    c.stamp(FIN_XL, 9, water - len(FIN_XL) + 2)
     for x in range(3, 43):
         y = water + round(amp * math.sin(x / 3.2))
         for yy in range(y + 1, 46):
             c.set(x, yy, PAPER)
+            c.dot(x, yy, min(0.75, (yy - y) / 16))
         c.set(x, y)
-        for yy in range(y + 2, 46):
-            c.dot(x, yy, min(0.6, (yy - y) / 22))
+        c.set(x, y + 1)
     return c
 
 
@@ -1365,11 +1417,37 @@ ICONS = {
 # ---------------------------------------------------------------- Screens kept in the firmware
 
 
+def trail(canvas, x, y, length, run=10):
+    """A wake seen from afar: heavy behind the fin, then a line, dashes, and dots"""
+    for d in range(length):
+        share = d / length
+        yy = y + d // run
+        if share < 0.3:
+            canvas.set(x - d, yy)
+            canvas.set(x - d, yy + 1)
+        elif share < 0.6 or (share < 0.8 and d % 4 != 3) or d % 4 == 0:
+            canvas.set(x - d, yy)
+
+
 def updating_logo():
+    """The word, the fin that drew it, and the wake running back under it"""
     c = icon(62, 15)
-    wordmark(c, 0, 0, False)
-    for d in range(0, 61):
-        c.dot(60 - d, 9 + d // 12, min(1.0, (1 - d / 62) * 1.8))
+    wordmark(c, 0, 3, False)
+    c.stamp(FIN_M, 47, 0)
+    c.line(44, 8, 61, 8)
+    trail(c, 50, 11, 50, run=24)
+    return c
+
+
+def boot_logo():
+    """The firmware's name at start-up: the wordmark in the wake of its fin"""
+    c = icon(104, 26)
+    width = wordmark_width(True)
+    wordmark(c, 0, 5, True)
+    fin_x = width + 4
+    c.stamp(FIN_XL, fin_x, 0)
+    c.line(fin_x - 3, 16, 103, 16)
+    trail(c, fin_x + 8, 19, fin_x + 8, run=16)
     return c
 
 
@@ -1385,21 +1463,14 @@ def updating_icon():
 
 
 def passport_background():
+    """The card itself. Its content is drawn by applications/settings/dolphin_passport/passport.c"""
     c = Canvas()
     c.frame2(0, 0, 128, 64, cut=4)
-    # Portrait goes at (11, 2), 46x49
-    c.line(5, 8, 5, 22)
-    c.line(5, 30, 5, 44)
-    # XP bar: the firmware paints the unearned part white from x = 123 to the left, in 45-49
-    c.box(58, 45, 66, 5)
-    c.set(58, 45, PAPER)
-    c.set(58, 49, PAPER)
-    c.set(123, 45, PAPER)
-    c.set(123, 49, PAPER)
-    wordmark(c, 8, 54, False)
-    for d in range(0, 66):
-        c.dot(122 - d, 57 + (d // WAKE_RUN) // 7, min(1.0, (1 - d / 66) * 1.5))
-    chevrons(c, 106, 53, 3, height=7, gap=5)
+    wordmark(c, 6, 54, False)
+    width = wordmark_width(False)
+    for d in range(0, 40):
+        if d < 16 or (d < 28 and d % 4 != 3) or d % 4 == 0:
+            c.set(6 + width + 3 + d, 60)
     return c
 
 
@@ -1549,6 +1620,7 @@ def write_all():
     (levelup / "frame_rate").write_text("4\n")
 
     updating_logo().save(ROOT / "assets/icons/Update/Updating_Logo_62x15.png")
+    boot_logo().save(ROOT / "assets/icons/Update/Sillage_Boot_104x26.png")
     updating_icon().save(ROOT / "assets/icons/Update/Updating_32x40.png")
     passport_background().save(ROOT / "assets/icons/Passport/passport_128x64.png")
     folder = ROOT / "assets/slideshow/firstboot"
@@ -1598,6 +1670,7 @@ def preview(folder):
     enlarge(slideshow_update()).save(folder / "slide_update.png")
     enlarge(passport_background()).save(folder / "passport.png")
     enlarge(updating_logo()).save(folder / "updating_logo.png")
+    enlarge(boot_logo()).save(folder / "boot_logo.png")
     enlarge(updating_icon()).save(folder / "updating_icon.png")
     logo = Canvas(40, 40)
     mark(logo, 4, 4, 32)
