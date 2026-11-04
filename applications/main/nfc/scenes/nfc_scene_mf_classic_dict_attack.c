@@ -405,8 +405,7 @@ bool nfc_scene_mf_classic_dict_attack_on_event(void* context, SceneManagerEvent 
                 nfc_scene_mf_classic_dict_attack_prepare_view(instance);
                 nfc_scene_mf_classic_dict_attack_start_poller(instance);
                 consumed = true;
-            } else if(
-                state == DictAttackStateUserDictInProgress && !(ran_nested_dict) && !card_read) {
+            } else if(state == DictAttackStateUserDictInProgress && !(ran_nested_dict) && !card_read) {
                 nfc_poller_stop(instance->poller);
                 nfc_poller_free(instance->poller);
                 keys_dict_free(instance->nfc_dict_context.dict);
