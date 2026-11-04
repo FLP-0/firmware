@@ -1451,6 +1451,24 @@ def boot_logo():
     return c
 
 
+def loading_spinner():
+    """Shown while an app is read from the SD card: a mark runs round the fin. The view draws the
+    first frame under all the others, so that one only holds what never changes"""
+    out = []
+    for f in range(9):
+        c = icon(24, 24)
+        c.stamp(FIN_S, 8, 8)
+        c.line(7, 14, 16, 14)
+        for k in range(8):
+            a = math.radians(90 - k * 45)
+            x, y = round(11.5 + 10 * math.cos(a)), round(11.5 - 10 * math.sin(a))
+            c.set(x, y)
+            if f and (f - 1 - k) % 8 < 2:
+                c.box(x, y, 2, 2)
+        out.append(c)
+    return out
+
+
 def updating_icon():
     c = icon(32, 40)
     c.frame2(0, 0, 32, 40, cut=4)
@@ -1576,7 +1594,7 @@ def slideshow_firstboot():
             ("The radio transmits in the", "EU bands, within its airtime"), slide_bands
         ),
         slide_lines(
-            ("Airtime left: Momentum >", "Protocols > Radio Budget"), slide_budget
+            ("Airtime left: press RIGHT", "for the Passport, page 2"), slide_budget
         ),
         slide_lines(("Listening stays free,", "on every frequency"), slide_receive),
         slide_lines(("To change the look, in", "Momentum Settings:"), slide_look),
@@ -1622,6 +1640,12 @@ def write_all():
     updating_logo().save(ROOT / "assets/icons/Update/Updating_Logo_62x15.png")
     boot_logo().save(ROOT / "assets/icons/Update/Sillage_Boot_104x26.png")
     updating_icon().save(ROOT / "assets/icons/Update/Updating_32x40.png")
+    folder = ROOT / "assets/icons/Common/Loading_24"
+    for old in folder.glob("frame_*.png"):
+        old.unlink()
+    for i, canvas in enumerate(loading_spinner()):
+        canvas.save(folder / f"frame_{i + 1:02d}.png")
+    (folder / "frame_rate").write_text("6\n")
     passport_background().save(ROOT / "assets/icons/Passport/passport_128x64.png")
     folder = ROOT / "assets/slideshow/firstboot"
     for old in folder.glob("frame_*.png"):
