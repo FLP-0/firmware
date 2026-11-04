@@ -1,8 +1,14 @@
 #include <furi_hal.h>
+#include <storage/storage.h>
 
 #include "../desktop_i.h"
 
 #define DesktopFaultEventExit 0x00FF00FF
+
+#define FAULT_LOG_DIR      EXT_PATH("sillage")
+#define FAULT_LOG_PATH     FAULT_LOG_DIR "/crashes.log"
+#define FAULT_LOG_OLD_PATH FAULT_LOG_DIR "/crashes.old.log"
+#define FAULT_LOG_MAX_SIZE (16 * 1024)
 
 void desktop_scene_fault_callback(void* context) {
     Desktop* desktop = (Desktop*)context;
@@ -64,9 +70,63 @@ bool desktop_scene_fault_on_event(void* context, SceneManagerEvent event) {
     return consumed;
 }
 
+// Written here and not on enter: by the time the screen is dismissed, the SD card is mounted
+static void desktop_scene_fault_log(void) {
+    Storage* storage = furi_record_open(RECORD_STORAGE);
+
+    if(storage_sd_status(storage) == FSE_OK) {
+        storage_common_mkdir(storage, FAULT_LOG_DIR);
+
+        FileInfo info;
+        if(storage_common_stat(storage, FAULT_LOG_PATH, &info) == FSE_OK &&
+           info.size >= FAULT_LOG_MAX_SIZE) {
+            storage_common_remove(storage, FAULT_LOG_OLD_PATH);
+            storage_common_rename(storage, FAULT_LOG_PATH, FAULT_LOG_OLD_PATH);
+        }
+
+        // After an update, the message pointer may lead anywhere in the flash
+        char message[65] = {0};
+        const char* fault = (const char*)furi_hal_rtc_get_fault_data();
+        if(fault) strncpy(message, fault, sizeof(message) - 1);
+        for(char* c = message; *c; c++) {
+            if(*c < ' ' || *c > '~' || *c == '"') *c = '?';
+        }
+
+        const uint32_t thread = furi_hal_rtc_get_register(FuriHalRtcRegisterFaultThread);
+        DateTime now;
+        furi_hal_rtc_get_datetime(&now);
+        FuriString* line = furi_string_alloc_printf(
+            "%04u-%02u-%02u %02u:%02u:%02u %s \"%s\" PC=%08lX LR=%08lX thread=%.4s uptime=%lus\n",
+            now.year,
+            now.month,
+            now.day,
+            now.hour,
+            now.minute,
+            now.second,
+            version_get_version(furi_hal_version_get_firmware_version()),
+            message,
+            furi_hal_rtc_get_register(FuriHalRtcRegisterFaultPc),
+            furi_hal_rtc_get_register(FuriHalRtcRegisterFaultLr),
+            thread ? (const char*)&thread : "?",
+            furi_hal_rtc_get_register(FuriHalRtcRegisterFaultUptime) / 1000);
+
+        File* file = storage_file_alloc(storage);
+        if(storage_file_open(file, FAULT_LOG_PATH, FSAM_WRITE, FSOM_OPEN_APPEND)) {
+            storage_file_write(file, furi_string_get_cstr(line), furi_string_size(line));
+        }
+        storage_file_close(file);
+        storage_file_free(file);
+        furi_string_free(line);
+    }
+
+    furi_record_close(RECORD_STORAGE);
+}
+
 void desktop_scene_fault_on_exit(void* context) {
     Desktop* desktop = (Desktop*)context;
     furi_assert(desktop);
+
+    desktop_scene_fault_log();
 
     Popup* popup = desktop->popup;
     popup_reset(popup);
