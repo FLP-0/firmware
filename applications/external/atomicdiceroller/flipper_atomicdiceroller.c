@@ -475,12 +475,12 @@ int32_t flipper_atomicdiceroller_app() {
 
     furi_hal_gpio_init_simple(&gpio_ext_pa7, GpioModeAnalog);
 
-    furi_message_queue_free(event_queue);
-    furi_mutex_free(mutexVal.mutex);
     gui_remove_view_port(gui, view_port);
     view_port_free(view_port);
     furi_timer_free(timer);
     furi_timer_free(timerPause);
+    furi_message_queue_free(event_queue);
+    furi_mutex_free(mutexVal.mutex);
     furi_record_close(RECORD_GUI);
 
     expansion_enable(expansion);

@@ -428,11 +428,11 @@ int32_t zeitraffer_app(void* p) {
     furi_timer_free(timer);
 
     // Специальная очистка памяти, занимаемой очередью
-    furi_message_queue_free(event_queue);
 
     // Чистим созданные объекты, связанные с интерфейсом
     gui_remove_view_port(gui, view_port);
     view_port_free(view_port);
+    furi_message_queue_free(event_queue);
     furi_record_close(RECORD_GUI);
 
     // Очищаем нотификации

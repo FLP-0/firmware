@@ -405,11 +405,11 @@ int32_t flipper_geiger_app() {
     furi_hal_pwm_stop(FuriHalPwmOutputIdLptim2PA4);
     furi_hal_gpio_init(&gpio_ext_pa7, GpioModeAnalog, GpioPullNo, GpioSpeedLow);
 
-    furi_message_queue_free(event_queue);
-    furi_mutex_free(mutexVal.mutex);
     gui_remove_view_port(gui, view_port);
     view_port_free(view_port);
     furi_timer_free(timer);
+    furi_message_queue_free(event_queue);
+    furi_mutex_free(mutexVal.mutex);
     furi_record_close(RECORD_GUI);
 
     expansion_enable(expansion);

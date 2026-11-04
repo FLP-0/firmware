@@ -103,11 +103,11 @@ int32_t rubiks_cube_scrambler_main(void* p) {
         view_port_update(view_port);
     }
 
-    furi_message_queue_free(event_queue);
 
     gui_remove_view_port(gui, view_port);
 
     view_port_free(view_port);
+    furi_message_queue_free(event_queue);
     furi_record_close(RECORD_GUI);
     return 0;
 }
