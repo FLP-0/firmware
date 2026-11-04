@@ -17,9 +17,11 @@ static void momentum_app_scene_interface_graphics_asset_pack_changed(VariableIte
     uint8_t index = variable_item_get_current_value_index(item);
     variable_item_set_current_value_text(
         item, index == 0 ? "Default" : *CharList_get(app->asset_pack_names, index - 1));
+    // An empty value is not read back, which would bring the Sillage pack back on restart.
+    // A name with no folder behind it falls back to the base assets.
     strlcpy(
         momentum_settings.asset_pack,
-        index == 0 ? "" : *CharList_get(app->asset_pack_names, index - 1),
+        index == 0 ? "Default" : *CharList_get(app->asset_pack_names, index - 1),
         ASSET_PACKS_NAME_LEN);
     app->asset_pack_index = index;
     app->save_settings = true;
