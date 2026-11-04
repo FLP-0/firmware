@@ -75,11 +75,12 @@ static void draw_chevrons(Canvas* canvas, int32_t x, int32_t y, uint32_t count, 
     }
 }
 
-// Rounded up when something is left, so that a nearly empty band never reads as an empty one
+// To the nearest chevron, so that an unused band reads as full. Never down to zero while something
+// is left, so that a nearly empty band does not read as an empty one
 static uint32_t chevrons_for(uint32_t have, uint32_t total, uint32_t count) {
     if(!total || !have) return 0;
     if(have >= total) return count;
-    const uint32_t filled = (uint64_t)have * count / total;
+    const uint32_t filled = ((uint64_t)have * count + total / 2) / total;
     return filled ? filled : 1;
 }
 
@@ -215,7 +216,7 @@ static void render_firmware_page(Canvas* canvas) {
 
     const uint32_t crash_pc = furi_hal_rtc_get_register(FuriHalRtcRegisterFaultPc);
     if(crash_pc) {
-        snprintf(line, sizeof(line), "Crash PC %08lX", crash_pc);
+        snprintf(line, sizeof(line), "Last crash %08lX", crash_pc);
     } else {
         snprintf(line, sizeof(line), "No crash recorded");
     }
