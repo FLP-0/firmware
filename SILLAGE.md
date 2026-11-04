@@ -163,6 +163,13 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 - **60 apps ouvertes puis fermées :** dont les 6 corrigées, NFC, 125 kHz RFID, Sub-GHz, iButton, Infrared, Momentum, NFC Magic et MFKey. Aucun redémarrage, aucune perte de mémoire de plus de 512 octets.
 - **`Default` :** choisi avec la touche gauche, il tient après un vrai redémarrage, avec les animations de base. Remettre Sillage ramène le pack.
 
+**Sous `slg-008`, installé le 4 novembre 2026 depuis le paquet de `releases/` :**
+- **Installation :** la version, l'API 88.6 et la région EU sont correctes. La sauvegarde de `/int` a été comparée à l'appareil au md5, et ses 12 fichiers ont gardé leur taille après l'installation.
+- **Premier démarrage :** aucun plantage enregistré.
+- **Refus radio :** `sillage_device_check.py --refusals` obtient 10 refus sur 10, dont 4 dans la marge. Le budget de 433 MHz reste à 359/359 s, et Radio Budget affiche `Refused 868.54: band edge`. C'est la réponse du Flipper : rien n'a été mesuré à la réception.
+- **Passeport :** la page du firmware affiche `slg-008`, l'API 88.6 et le dernier plantage.
+- **18 apps ouvertes puis fermées :** dont les 6 corrigées et les apps principales, sans redémarrage. Le scanner NRF24 a d'abord montré 7,8 Ko de moins, sans que cela se reproduise sur 5 nouvelles ouvertures. Le rechargement d'une animation est probable, mais pas démontré. La mémoire libre revient à 122 Ko.
+
 **Pas encore vérifié :**
 - le logo de démarrage sur l'écran : il s'affiche avant l'interface, et le flux d'écran ne peut pas le capturer
 - la netteté et la fluidité à l'œil : je n'ai aucun moyen de voir le vrai LCD
