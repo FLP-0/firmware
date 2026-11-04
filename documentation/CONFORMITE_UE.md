@@ -62,4 +62,6 @@ Les tests unitaires sur l'appareil vérifient aussi les refus et coupent un vrai
 
 **Vu sur un Flipper avec `slg-005`, puis `slg-007` :** le même script obtient chaque fois 10 refus sur 10, dont 4 dans la marge. C'est la réponse du Flipper : rien n'a été mesuré à la réception.
 
+**Vu sur un Flipper avant `slg-008` :** les 868 MHz épuisés par les tests sont restés épuisés après une installation et plusieurs redémarrages. Le Passeport affichait `wait 42 min`, puis `wait 17 min`, comme attendu pour une fenêtre d'une heure.
+
 L'émission autorisée n'a pas encore été testée à la réception.

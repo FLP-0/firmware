@@ -22,7 +22,7 @@ Le fichier [`AGENTS.md`](AGENTS.md) de Momentum demande aux IA de ne rien géné
 | [RogueMaster](https://github.com/RogueMaster/flipperzero-firmware-wPlugins), branche `420` | `99930e2fe6` | 1er nov. 2026 | Lecteur de bobines Bambu |
 | [Momentum-Apps](https://github.com/Next-Flip/Momentum-Apps) | `55a446b1b` | | Copie sélectionnée dans `applications/external` |
 
-L'API du firmware est en version 88.5, contre 87.1 pour Momentum et 88.2 pour l'officiel 1.5.1.
+L'API du firmware est en version 88.6, contre 87.1 pour Momentum et 88.2 pour l'officiel 1.5.1.
 
 ## Ce qui a été ajouté depuis les autres firmwares
 
@@ -47,6 +47,11 @@ L'API du firmware est en version 88.5, contre 87.1 pour Momentum et 88.2 pour l'
   - RFID : durées de capture exactes, lecture FDX-B, noms longs, 992 octets de flash gagnés
   - interface : un écran masqué ne redessine plus par-dessus celui du dessus, écran de réussite iButton
   - noyau : lecture des décimaux sans `strtod`, 7424 octets de flash gagnés
+- **Branche `dev` de l'officiel et d'Unleashed, repris pour `slg-008` :**
+  - NFC, officiel : émulation FeliCa Standard (`a43a52778`), clé système (`ad3d55bac`) et commandes (`3fb1d5172`)
+  - NFC, Unleashed : arrêt de l'attaque par dictionnaire MIFARE une fois la carte lue, porté à la main depuis `7db0c26d0`
+  - interface, Unleashed : liste Apps gardée en vie au retour d'une app (`b73694423`), fin du correctif d'écran masqué (`01307e910`)
+  - coquilles, officiel (`66613d2b4`)
 
 ## Ce qui est propre à Sillage
 
@@ -55,6 +60,8 @@ L'API du firmware est en version 88.5, contre 87.1 pour Momentum et 88.2 pour l'
 - **Budget radio :** temps restant par bande et dernier refus, dans le menu `Momentum > Protocols > Radio Budget` et sur une page du Passeport (gauche et droite).
 - **Refus expliqués :** Sub-GHz indique la cause (fréquence, bord de bande, budget et attente en minutes, module externe, code tournant).
 - **Journal d'émission :** désactivé par défaut, `Sub-GHz > Radio Settings > TX Journal`. Il écrit la date, la fréquence, la durée et le résultat dans `/ext/subghz/tx_journal.log`, avec rotation à 64 Ko.
+- **Passeport en 3 pages :** clic droit depuis l'accueil, puis gauche et droite pour changer de page. Identité, budget radio en jauges de chevrons mises à jour en direct, et état du firmware.
+- **Journal des plantages :** à la fermeture de l'écran de plantage, une ligne dans `/ext/sillage/crashes.log` donne la date, la version, le message, les adresses, le thread et le temps depuis le démarrage. Au-delà de 16 Ko, le fichier devient `crashes.old.log`.
 - **Mention légale :** premier écran de `Settings > About`.
 - **Identité visuelle :** un pack `Sillage`, des écrans de démarrage et de mise à jour, tous dessinés par `scripts/sillage_art.py`. La charte est dans [`documentation/DIRECTION_ARTISTIQUE.md`](documentation/DIRECTION_ARTISTIQUE.md).
 - **Appairages protégés :** seule l'instance liée au tampon de la pile Bluetooth peut effacer les appairages. La suite `bt` utilise son propre tampon, et ne devrait donc plus les effacer.
@@ -96,11 +103,17 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 
 - **Fusion complète d'Unleashed :** elle produisait 296 conflits. Seuls des commits choisis ont été repris.
 - **Commits d'Unleashed en conflit avec le code de Momentum, à reprendre à la main :**
-  - `014eeb2f8` filtre des doublons en lecture Sub-GHz
-  - `7db0c26d0` arrêt de l'attaque par dictionnaire une fois la carte lue
+  - `014eeb2f8` et `ea01dfccf` filtre des doublons en lecture Sub-GHz, impossible à tester sans source radio
   - `f587620ec` second écran du menu rapide
-  - `baa079f5f` et `66435ce29` animation de chargement des apps
   - `49238e1bd` et `65d271d75` écriture EM4100 sur ID8268 et Hitag S
+- **Écartés en préparant `slg-008`, car trop gros pour être vérifiés :**
+  - Type 4 NFC `3d00da983` (32 conflits)
+  - application T5577 `1672f7c54` (58 fichiers)
+  - mémoire Sub-GHz `1804b3982` (13 conflits)
+  - archive et navigateur `a23fea874` (10 conflits)
+  - DESFire Light `5f8727ae0`, FDX-B `525dcce0e`, `e1ebaa318` (conflits)
+- **Écartés en préparant `slg-008`, car hors périmètre :** identité BadUSB `918c33b22`, Security+ `356b15e31`, Sniff Password et dictionnaires T5577.
+- **Inutile :** `baa079f5f` et `66435ce29`, animation de chargement des apps. Le menu de Momentum l'affiche déjà.
 - **Déjà présents par l'officiel :** `38ba133f3` et `4e8b746fd`.
 - **Scènes NFC en plugins (Unleashed) :** pas tenté, à cause du risque de conflit.
 - **RogueMaster :**
@@ -115,8 +128,48 @@ Le périmètre retenu est « audit de son propre matériel ». Les apps ci-desso
 - **Budget :** la limite légale moins 0,5 s, pour couvrir le temps d'arrêt.
 - **Texte de référence :** la décision (UE) 2025/105 a remplacé l'annexe visée au départ. Les valeurs des deux bandes utilisées n'ont pas changé.
 - **Signaux hors bande :** un fichier sauvegardé hors des bandes UE s'ouvre, seul l'envoi est refusé.
-- **Passeport :** une page d'origine (budget radio, version) remplace celui de RogueMaster.
+- **Passeport :** trois pages d'origine (identité, budget radio, état du firmware) remplacent celui de RogueMaster.
 - **Usurpation :** la scène Spoof de Momentum n'avait pas d'écran MAC ou numéro de série à retirer.
+
+## Vérifications de `slg-008`
+
+`slg-008` est une grosse mise à jour, préparée et testée la nuit du 3 au 4 novembre 2026. Le propriétaire du dépôt dormait et avait approuvé d'avance ce qui serait proposé, y compris les installations sur son Flipper. Le plan est dans [`documentation/PLAN_SLG_008.md`](documentation/PLAN_SLG_008.md).
+
+**Ce qui change :**
+- **Animations :** les 9 sont redessinées, à 4 images/s au lieu de 6 à 8, avec des silhouettes pleines et une trame fixe. Les règles sont dans la charte. Le Phare ne tourne plus comme une hélice, et le bruit de pixels d'Écoute, de Banc et d'Abysse a disparu.
+- **Logo :** logotype plus grand au démarrage, écran de mise à jour retravaillé, indicateur de chargement redessiné.
+- **Passeport :** carte redessinée en 3 pages signalées à l'écran (identité, budget radio en jauges, état du firmware), mises à jour en direct.
+- **Journal des plantages :** une ligne par plantage dans `/ext/sillage/crashes.log`.
+- **NFC :** émulation FeliCa Standard, arrêt de l'attaque par dictionnaire MIFARE une fois la carte lue.
+- **Liste Apps :** elle revient sur l'app qu'on vient de quitter.
+- **Revers RB2 :** le décodeur se cale maintenant sur le blanc entre deux trames. Il se calait aussi sur les longs bas internes, et comptait un bit de trop par trame : il ne relisait rien de nos 3 répétitions, et lisait 1 trame sur 47 de la capture du dépôt. Une transcription de l'automate en lit 42 sur 47, avec la même clé. Seule la réception change.
+- **Choix `Default` du pack :** gauche et droite sur l'écran Graphics enregistraient encore une valeur vide. Le correctif de `slg-005` ne couvrait que la liste des packs.
+- **6 apps :** Atomic Dice Roller, Geiger Counter, Pong, NRF24 Channel Scan, Timelapse et Rubik's Cube Scrambler libèrent leur file et leur mutex après le view port, pour éviter un accès après libération à la fermeture.
+- **Test aléatoire Sub-GHz :** le compte attendu passe de 328 à 357. Le commit d'origine (`1cdda9a44`) prévient que ce nombre change avec les correctifs de protocoles, et il donne 357 sur 3 compilations de suite. Je n'ai pas de décompte par protocole d'avant ces correctifs pour expliquer chaque signal de plus.
+
+**Sur le Mac :** les 2275 contrôles du module radio, l'audit statique, `./fbt format`, `format_py`, `lint` et `lint_py` passent.
+
+**Tests unitaires, sur un vrai Flipper :** 28 suites sur 29 passent sur le code final, avec 0 échec. La suite `bt` n'a volontairement pas tourné, car elle touche aux appairages. `test_subghz` passe entièrement pour la première fois.
+
+**Fuite restante :** `test_rpc` passe, mais perd 2376 octets à chaque passage (3 passages de suite, 7,2 Ko au total), sans thread résiduel. La cause n'est pas trouvée. Elle ne touche pas ce que j'ai pu essayer d'une connexion réelle : des sessions USB répétées n'ont pas de perte qui s'accumule, avec ping, infos, lecture, écriture, renommage, suppression, md5, flux d'écran et données invalides. Deux sessions simultanées, seul chemin du test que je n'ai pas pu reproduire, restent à vérifier.
+
+**Sur un vrai Flipper, avec la dernière version avant le tag (même code, seule la documentation change) :**
+- **Refus radio :** 6 refus sur 6. Le script n'essaie les 4 de la marge que sur une version taguée.
+- **Animations :** les 9 s'affichent correctement, avec 3 captures chacune. Le flux d'écran mesure 4,05 images/s sur 20 s, sans écart au-dessus de 300 ms. Les plus lourdes pèsent 18 Ko, contre 49 Ko pour la plus lourde de l'officiel.
+- **Passeport :** le clic droit l'ouvre depuis l'accueil, les pages défilent dans les deux sens, Back revient à l'accueil, et le compte à rebours du budget avance. Une bande inutilisée affichait un chevron vide, c'est corrigé et revu à l'écran.
+- **Budget radio :** les 868 MHz épuisés par `test_subghz` sont restés épuisés après l'installation et plusieurs redémarrages (`wait 42 min`, puis `wait 17 min`).
+- **Liste Apps :** menu, Apps, Games, ouverture de 4 in a Row, retour sur la même ligne.
+- **Journal des plantages :** une vraie faute `NULL pointer` volontaire a donné le bon écran, puis `"NULL pointer dereference" PC=08080FEE LR=2001034D thread=Cras uptime=262s` dans le fichier.
+- **60 apps ouvertes puis fermées :** dont les 6 corrigées, NFC, 125 kHz RFID, Sub-GHz, iButton, Infrared, Momentum, NFC Magic et MFKey. Aucun redémarrage, aucune perte de mémoire de plus de 512 octets.
+- **`Default` :** choisi avec la touche gauche, il tient après un vrai redémarrage, avec les animations de base. Remettre Sillage ramène le pack.
+
+**Pas encore vérifié :**
+- le logo de démarrage sur l'écran : il s'affiche avant l'interface, et le flux d'écran ne peut pas le capturer
+- la netteté et la fluidité à l'œil : je n'ai aucun moyen de voir le vrai LCD
+- l'émulation FeliCa et l'arrêt du dictionnaire MIFARE : ni carte, ni lecteur
+- Revers RB2 avec une vraie télécommande : seulement une capture du dépôt et notre encodeur
+- la reconnexion Bluetooth, le message de marge dans Sub-GHz, et une émission autorisée vue à la réception
+- la cause du plantage au premier démarrage de `slg-005`, qui ne s'est pas reproduit
 
 ## Vérifications de `slg-007`
 

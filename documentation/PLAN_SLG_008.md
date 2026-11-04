@@ -1,6 +1,10 @@
 # Plan de `slg-008`
 
-Écrit la nuit du 3 au 4 novembre 2026, et exécuté sans validation intermédiaire : l'utilisateur dormait et a approuvé d'avance ce qui est proposé ici.
+Écrit la nuit du 3 au 4 novembre 2026, et exécuté sans validation intermédiaire : l'utilisateur dormait et a approuvé d'avance ce qui est proposé ici. Ce plan est exécuté : les résultats et ce qui reste à vérifier sont dans [`SILLAGE.md`](../SILLAGE.md).
+
+**Écarts :**
+- L'animation du chargeur n'a pas été portée, car le menu de Momentum l'affiche déjà.
+- Revers RB2, le test aléatoire Sub-GHz et le choix `Default` depuis l'écran Graphics ont été corrigés en plus. Ces trois points sont apparus pendant les tests.
 
 ## Limites gardées
 

@@ -4,7 +4,7 @@
 
 Un firmware pour Flipper Zero, basé sur Momentum, avec une émission radio limitée aux règles européennes directement dans le noyau.
 
-**État :** `slg-007` tourne sur un vrai Flipper, et garde l'adresse d'un plantage après le redémarrage. `slg-005` a planté à son premier démarrage, pour une cause encore inconnue. Ça ne s'est pas reproduit au premier démarrage de `slg-007`, sur un seul essai. Les tests unitaires n'y ont pas encore tourné : sous `slg-002`, 28 suites sur 29 passaient. Aucun signal autorisé n'a encore été vérifié à la réception, et les échecs connus sont dans [`SILLAGE.md`](SILLAGE.md). Fais une sauvegarde avant de l'installer. Sillage n'est ni certifié, ni affilié à Flipper Devices ou à Momentum.
+**État :** `slg-008` tourne sur un vrai Flipper. Sur son code, 28 suites de tests unitaires sur 29 passent, et la suite Bluetooth n'a volontairement pas tourné. `slg-005` a planté à son premier démarrage, pour une cause encore inconnue, et ça ne s'est pas reproduit depuis. Aucun signal autorisé n'a encore été vérifié à la réception. Ce qui n'est pas vérifié est listé dans [`SILLAGE.md`](SILLAGE.md). Fais une sauvegarde avant de l'installer. Sillage n'est ni certifié, ni affilié à Flipper Devices ou à Momentum.
 
 ## Ce qu'il apporte
 
@@ -14,6 +14,9 @@ Un firmware pour Flipper Zero, basé sur Momentum, avec une émission radio limi
 - **Un temps d'émission contrôlé :** aucun des firmwares étudiés ne le limite. Sillage suit le temps restant par bande et coupe un signal en cours quand le budget est épuisé.
 - **Des refus expliqués :** Sub-GHz indique pourquoi il refuse d'émettre et combien de temps attendre.
 - **Un journal d'émission optionnel :** pour documenter un audit de ton propre matériel.
+- **Un Passeport utile :** budget radio en direct et état du firmware, d'un clic droit depuis l'accueil.
+- **Un journal des plantages :** sur la carte SD, avec l'adresse du code en cause.
+- **Sa propre identité visuelle :** logo et 9 animations, à cadence lente pour rester lisibles sur le LCD.
 
 La réception reste entière sur toute la plage du CC1101. L'émission est limitée à 433,05–434,79 MHz et 868,15–868,55 MHz, à 12,5 kHz au moins des bords depuis `slg-005`, sur la radio interne, et sans codes tournants. 40 apps offensives ou impossibles à contrôler ont été retirées. MFKey et NFC Magic restent, pour tes propres cartes.
 
