@@ -9,7 +9,6 @@
 
 #define SCROLL_INTERVAL (333)
 
-
 struct VariableItem {
     FuriString* label;
     uint8_t current_value_index;

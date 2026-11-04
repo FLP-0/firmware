@@ -9,6 +9,8 @@
 
 #define TAG "SubGhzProtocolRevers_RB2"
 
+#define REVERS_RB2_GAP_MIN_US 550
+
 static const SubGhzBlockConst subghz_protocol_revers_rb2_const = {
     .te_short = 250,
     .te_long = 500,
@@ -278,24 +280,39 @@ void subghz_protocol_decoder_revers_rb2_addbit(void* context, bool data) {
     }
 }
 
+// The gap between frames: the tail joined to the low half of the first bit. The long lows of a
+// frame reach 549 us and the gaps start at 560 us in revers_rb2_raw.sub. A long low must not pass
+// for a gap: the encoder only sends three repeats, and locking on inside a frame misses them
+static bool subghz_protocol_decoder_revers_rb2_is_gap(bool level, uint32_t duration) {
+    return (!level) && (duration >= REVERS_RB2_GAP_MIN_US) &&
+           (DURATION_DIFF(duration, 600) < subghz_protocol_revers_rb2_const.te_delta);
+}
+
+static void subghz_protocol_decoder_revers_rb2_sync(SubGhzProtocolDecoderRevers_RB2* instance) {
+    instance->decoder.parser_step = Revers_RB2DecoderStepHeader;
+    instance->decoder.decode_data = 0;
+    instance->decoder.decode_count_bit = 0;
+    instance->decoder.te_last = 0;
+    instance->header_count = 0;
+    manchester_advance(
+        instance->manchester_saved_state,
+        ManchesterEventReset,
+        &instance->manchester_saved_state,
+        NULL);
+}
+
 void subghz_protocol_decoder_revers_rb2_feed(void* context, bool level, volatile uint32_t duration) {
     furi_assert(context);
     SubGhzProtocolDecoderRevers_RB2* instance = context;
     ManchesterEvent event = ManchesterEventReset;
 
+    if(subghz_protocol_decoder_revers_rb2_is_gap(level, duration)) {
+        subghz_protocol_decoder_revers_rb2_sync(instance);
+        return;
+    }
+
     switch(instance->decoder.parser_step) {
     case Revers_RB2DecoderStepReset:
-        if((!level) &&
-           (DURATION_DIFF(duration, 600) < subghz_protocol_revers_rb2_const.te_delta)) {
-            instance->decoder.parser_step = Revers_RB2DecoderStepHeader;
-            instance->decoder.decode_data = 0;
-            instance->decoder.decode_count_bit = 0;
-            manchester_advance(
-                instance->manchester_saved_state,
-                ManchesterEventReset,
-                &instance->manchester_saved_state,
-                NULL);
-        }
         break;
     case Revers_RB2DecoderStepHeader:
         if(!level) {
@@ -325,9 +342,11 @@ void subghz_protocol_decoder_revers_rb2_feed(void* context, bool level, volatile
         }
 
         if(instance->header_count == 4) {
+            // The gap holds the first half of the first bit, so these four pulses end in the
+            // middle of the third one. Counting four here made every frame one bit too long
             instance->header_count = 0;
-            instance->decoder.decode_data = 0xF;
-            instance->decoder.decode_count_bit = 4;
+            instance->decoder.decode_data = 0x7;
+            instance->decoder.decode_count_bit = 3;
             instance->decoder.parser_step = Revers_RB2DecoderStepDecoderData;
         }
         break;
