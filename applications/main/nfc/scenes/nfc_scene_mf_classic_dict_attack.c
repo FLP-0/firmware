@@ -363,12 +363,15 @@ void nfc_scene_mf_classic_dict_attack_on_enter(void* context) {
     nfc_scene_mf_classic_dict_attack_start_poller(instance);
 }
 
+// Ask the device data, not the poller's: a Skip before activation leaves the poller empty, and the
+// phase that just ended took its dump with it.
+static bool nfc_scene_mf_classic_dict_attack_is_card_read(NfcApp* instance) {
+    return mf_classic_is_card_read(
+        nfc_device_get_data(instance->nfc_device, NfcProtocolMfClassic));
+}
+
 static void nfc_scene_mf_classic_dict_attack_notify_read(NfcApp* instance) {
-    // Grade the device data, not the poller's: a Skip before activation leaves the poller empty.
-    const MfClassicData* mfc_data =
-        nfc_device_get_data(instance->nfc_device, NfcProtocolMfClassic);
-    bool is_card_fully_read = mf_classic_is_card_read(mfc_data);
-    if(is_card_fully_read) {
+    if(nfc_scene_mf_classic_dict_attack_is_card_read(instance)) {
         notification_message(instance->notifications, &sequence_success);
     } else {
         notification_message(instance->notifications, &sequence_semi_success);
@@ -385,7 +388,9 @@ bool nfc_scene_mf_classic_dict_attack_on_event(void* context, SceneManagerEvent 
         if(event.event == NfcCustomEventDictAttackComplete) {
             bool ran_nested_dict = instance->nfc_dict_context.nested_phase !=
                                    MfClassicNestedPhaseNone;
-            if(state == DictAttackStateCUIDDictInProgress) {
+            // A later phase on a solved card is a poller, a view and a dictionary spent on nothing.
+            bool card_read = nfc_scene_mf_classic_dict_attack_is_card_read(instance);
+            if(state == DictAttackStateCUIDDictInProgress && !card_read) {
                 nfc_poller_stop(instance->poller);
                 nfc_poller_free(instance->poller);
                 keys_dict_free(instance->nfc_dict_context.dict);
@@ -400,7 +405,8 @@ bool nfc_scene_mf_classic_dict_attack_on_event(void* context, SceneManagerEvent 
                 nfc_scene_mf_classic_dict_attack_prepare_view(instance);
                 nfc_scene_mf_classic_dict_attack_start_poller(instance);
                 consumed = true;
-            } else if(state == DictAttackStateUserDictInProgress && !(ran_nested_dict)) {
+            } else if(
+                state == DictAttackStateUserDictInProgress && !(ran_nested_dict) && !card_read) {
                 nfc_poller_stop(instance->poller);
                 nfc_poller_free(instance->poller);
                 keys_dict_free(instance->nfc_dict_context.dict);
@@ -436,8 +442,9 @@ bool nfc_scene_mf_classic_dict_attack_on_event(void* context, SceneManagerEvent 
             }
             bool ran_nested_dict = instance->nfc_dict_context.nested_phase !=
                                    MfClassicNestedPhaseNone;
+            bool card_read = nfc_scene_mf_classic_dict_attack_is_card_read(instance);
             if(state == DictAttackStateCUIDDictInProgress) {
-                if(instance->nfc_dict_context.is_card_present) {
+                if(instance->nfc_dict_context.is_card_present && !card_read) {
                     nfc_poller_stop(instance->poller);
                     nfc_poller_free(instance->poller);
                     keys_dict_free(instance->nfc_dict_context.dict);
@@ -458,7 +465,7 @@ bool nfc_scene_mf_classic_dict_attack_on_event(void* context, SceneManagerEvent 
                 }
                 consumed = true;
             } else if(state == DictAttackStateUserDictInProgress && !(ran_nested_dict)) {
-                if(instance->nfc_dict_context.is_card_present) {
+                if(instance->nfc_dict_context.is_card_present && !card_read) {
                     nfc_poller_stop(instance->poller);
                     nfc_poller_free(instance->poller);
                     keys_dict_free(instance->nfc_dict_context.dict);
