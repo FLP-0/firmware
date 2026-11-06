@@ -23,11 +23,15 @@ typedef enum {
 
 typedef struct {
     Hcs301RxState state;
-    uint32_t preamble_sum;
-    uint32_t high_us;
+    uint32_t high_sum; // Preamble highs, summed
+    uint32_t low_sum; // Preamble lows, summed
+    uint32_t high_us; // High half of the bit being read
     uint64_t payload;
     uint16_t te_us;
-    uint8_t preamble_count;
+    uint16_t short_high_us; // Mean preamble high: one Te as this receiver shows a high
+    uint16_t short_low_us; // Mean preamble low: one Te as this receiver shows a low
+    uint8_t high_count;
+    uint8_t low_count;
     uint8_t bit_count;
     uint8_t status;
     bool previous_level;

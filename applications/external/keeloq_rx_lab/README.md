@@ -22,9 +22,16 @@ avec `subghz_devices_is_connect()` : son interconnexion n'a pas de callback
 
 La clé KeeLoq fait 64 bits, mais le mot radio HCS301 fait **66 bits**, dont un bloc
 opaque de 32 bits et 34 bits publics. Le cœur portable `core/hcs301_rx.c`
-reconnaît le préambule, l'en-tête, les impulsions PWM et la garde finale. Il estime
-Te sur le préambule, accepte une tolérance de 30 % et prend en charge les cadences
-nominales 100, 200 et 400 µs. Il conserve l'ordre LSB d'abord du fil.
+reconnaît le préambule, l'en-tête, les impulsions PWM et la garde finale. Il conserve
+l'ordre LSB d'abord du fil et prend en charge les cadences nominales 100, 200 et
+400 µs.
+
+Un récepteur OOK allonge souvent les niveaux hauts et raccourcit les bas d'autant.
+Le décodeur mesure ce décalage sur le préambule : la moyenne des hauts et celle des
+bas y valent chacune un Te tel que ce récepteur le rend, et Te est leur moyenne.
+Chaque intervalle est ensuite comparé à ces valeurs, à 30 % de sa durée nominale
+près. Le décalage accepté va jusqu'à 40 % de Te, soit 160 µs à 400 µs et 80 µs à
+200 µs, dans un sens comme dans l'autre.
 
 L'écran affiche le numéro de série, le bouton, les indicateurs batterie/répétition
 et le bloc opaque. Il ne déchiffre pas ce bloc et indique `Compteur: inconnu`.
@@ -41,9 +48,11 @@ Le callback radio copie seulement une impulsion dans une file de taille bornée,
 sans attente ni allocation. L'analyse et les appels radio se font dans le thread
 de l'application ; le dessin lit une copie du modèle protégée par mutex.
 
-Un débordement de la file arrête la réception et invalide le résultat. L'app
-revérifie le drapeau de débordement après l'arrêt de l'ISR. OK permet ensuite de
-recommencer avec une file et un décodeur remis à zéro. La fermeture retire le
+Quand la file est pleine, l'ISR abandonne l'intervalle et compte la perte. Le
+prochain intervalle mis en file porte ce compte : le décodeur repart de zéro à cet
+endroit, si bien qu'aucune trame ne peut enjamber un trou. La réception continue,
+et l'écran de capture affiche le nombre d'intervalles perdus. OK relance la capture
+avec une file, un décodeur et un compteur remis à zéro. La fermeture retire le
 view port avant de libérer les files et le mutex, puis libère la mémoire.
 
 Les pages d'information indiquent réception uniquement, aucune ouverture et aucun
@@ -72,9 +81,12 @@ python3 scripts/sillage_audit.py
 ```
 
 Les tests sont dans `scripts/tests/keeloq_rx_lab/`, en dehors des sources FAP.
-Ils couvrent 50 enveloppes synthétiques, les cadences et bits d'état, les trames
-incomplètes, les timings invalides, la récupération après erreur, un bit
-surnuméraire et 200 000 intervalles de bruit, avec ASan et UBSan.
+Ils couvrent 84 enveloppes synthétiques, les cadences et bits d'état, un décalage
+haut/bas de -40 % à +40 % de Te (et son rejet au-delà), les trames incomplètes,
+les timings invalides, la récupération après erreur, un bit surnuméraire et
+200 000 intervalles de bruit, avec ASan et UBSan. Les vérifications n'utilisent pas
+`assert()` : elles restent actives avec `-DNDEBUG`, et le test échoue si le nombre
+d'enveloppes décodées n'est pas celui attendu.
 
 Vérification locale du 6 novembre 2026, sur la base Sillage `0ddc7658086a` :
 compilation ARM de la FAP, validation des imports pour l'API 88.6, tests natifs du

@@ -7,13 +7,10 @@
 #include <lib/subghz/devices/cc1101_int/cc1101_int_interconnect.h>
 
 #include <inttypes.h>
-#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 
 #include "core/hcs301_rx.h"
-
-_Static_assert(ATOMIC_BOOL_LOCK_FREE == 2, "ISR overflow flag must be lock-free");
 
 typedef enum {
     ScreenMenu,
@@ -25,12 +22,12 @@ typedef enum {
 typedef enum {
     LabErrorNone,
     LabErrorRadio,
-    LabErrorOverflow,
 } LabError;
 
 typedef struct {
-    bool level;
     uint32_t duration_us;
+    uint16_t lost_before; // Intervals dropped on a full queue just before this one
+    bool level;
 } LabPulse;
 
 typedef struct {
@@ -41,6 +38,7 @@ typedef struct {
     unsigned info_page;
     bool has_frame;
     bool synthetic;
+    uint32_t lost; // Intervals dropped since the capture started
     Hcs301Frame frame;
 } LabModel;
 
@@ -53,7 +51,8 @@ typedef struct {
     const SubGhzDevice* radio;
     bool radio_ready;
     bool capturing;
-    atomic_bool overflow;
+    // Only the capture ISR touches this while RX runs; it is reset with RX stopped.
+    uint32_t isr_lost;
     Hcs301Rx rx;
     LabModel model;
 } LabApp;
@@ -65,9 +64,17 @@ static const char* const menu[] = {"Capturer", "Analyser", "Demo locale", "Infor
 static void lab_capture_callback(bool level, uint32_t duration, void* context) {
     LabApp* app = context;
     // ISR: fixed-size copy only, no decoding, allocation, GUI, or blocking call.
-    const LabPulse pulse = {.level = level, .duration_us = duration};
-    if(furi_message_queue_put(app->pulses, &pulse, 0) != FuriStatusOk) {
-        atomic_store_explicit(&app->overflow, true, memory_order_relaxed);
+    // A full queue drops this interval. The next one queued carries the count,
+    // so the decoder restarts there instead of joining both sides of the gap.
+    const LabPulse pulse = {
+        .duration_us = duration,
+        .lost_before = app->isr_lost > UINT16_MAX ? UINT16_MAX : (uint16_t)app->isr_lost,
+        .level = level,
+    };
+    if(furi_message_queue_put(app->pulses, &pulse, 0) == FuriStatusOk) {
+        app->isr_lost = 0;
+    } else if(app->isr_lost < UINT32_MAX) {
+        app->isr_lost++;
     }
 }
 
@@ -100,14 +107,17 @@ static void lab_draw(Canvas* canvas, void* context) {
         break;
     case ScreenCapture:
         canvas_draw_str(canvas, 0, 23, frequency_labels[m.frequency]);
-        if(m.error == LabErrorOverflow) {
-            canvas_draw_str(canvas, 0, 35, "RX arretee: debordement");
-            canvas_draw_str(canvas, 0, 47, "OK: recommencer");
-        } else if(m.error == LabErrorRadio) {
+        if(m.error == LabErrorRadio) {
             canvas_draw_str(canvas, 0, 35, "Radio indisponible");
         } else {
             canvas_draw_str(canvas, 0, 35, "Ecoute HCS301 / 66 bits");
-            canvas_draw_str(canvas, 0, 47, "Attente d'une trame...");
+            if(m.lost == 0) {
+                canvas_draw_str(canvas, 0, 47, "Attente d'une trame...");
+            } else {
+                // Dropped intervals only cost the frame they fell in.
+                snprintf(line, sizeof(line), "Attente, pertes: %" PRIu32, m.lost);
+                canvas_draw_str(canvas, 0, 47, line);
+            }
         }
         canvas_draw_str(canvas, 0, 63, "Retour: arreter");
         break;
@@ -156,11 +166,12 @@ static void lab_stop_rx(LabApp* app) {
 static void lab_start_rx(LabApp* app) {
     lab_stop_rx(app);
     furi_message_queue_reset(app->pulses);
-    atomic_store_explicit(&app->overflow, false, memory_order_relaxed);
+    app->isr_lost = 0;
     hcs301_rx_reset(&app->rx);
     app->model.screen = ScreenCapture;
     app->model.has_frame = false;
     app->model.synthetic = false;
+    app->model.lost = 0;
     app->model.error = LabErrorRadio;
     if(!app->radio_ready) return;
     const uint32_t frequency = frequencies[app->model.frequency];
@@ -230,7 +241,6 @@ int32_t keeloq_rx_lab_app(void* context) {
     UNUSED(context);
     LabApp* app = calloc(1, sizeof(LabApp));
     furi_check(app);
-    atomic_init(&app->overflow, false);
     app->model.frequency = 1;
     app->mutex = furi_mutex_alloc(FuriMutexTypeNormal);
     app->input = furi_message_queue_alloc(16, sizeof(InputEvent));
@@ -263,28 +273,34 @@ int32_t keeloq_rx_lab_app(void* context) {
             Hcs301Frame frame = {0};
             LabPulse pulse;
             bool found = false;
+            uint32_t lost = 0;
             // Bounded batch preserves input responsiveness under RF noise.
             for(unsigned n = 0; n < 64 && !found; n++) {
                 if(furi_message_queue_get(app->pulses, &pulse, n == 0 ? 10 : 0) != FuriStatusOk) break;
+                if(pulse.lost_before) {
+                    // Intervals are missing before this one: no frame may span the gap.
+                    hcs301_rx_reset(&app->rx);
+                    lost += pulse.lost_before;
+                }
                 found = hcs301_rx_feed(&app->rx, pulse.level, pulse.duration_us, &frame);
             }
-            if(found || atomic_load_explicit(&app->overflow, memory_order_relaxed)) {
-                // Stop the ISR first, then recheck overflow; reject any lossy capture.
-                lab_stop_rx(app);
+            if(found) lab_stop_rx(app);
+            if(found || lost) {
                 furi_mutex_acquire(app->mutex, FuriWaitForever);
-                if(atomic_load_explicit(&app->overflow, memory_order_relaxed)) {
-                    app->model.error = LabErrorOverflow;
-                    app->model.has_frame = false;
-                } else {
+                app->model.lost = lost > UINT32_MAX - app->model.lost ? UINT32_MAX :
+                                                                        app->model.lost + lost;
+                if(found) {
                     app->model.frame = frame;
                     app->model.has_frame = true;
                     app->model.synthetic = false;
                     app->model.screen = ScreenFrame;
                 }
                 furi_mutex_release(app->mutex);
+                redraw = true;
+            }
+            if(found) {
                 hcs301_rx_reset(&app->rx);
                 furi_message_queue_reset(app->pulses);
-                redraw = true;
             }
         }
         if(redraw) view_port_update(app->view_port);
