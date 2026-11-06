@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Manufacturer profile metadata; no key store is loaded by the application",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "profiles"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "profiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "brand", "years", "manufacturer_key_hex", "verification", "source", "notes"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "brand": {"type": "string", "minLength": 1},
+          "years": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "required": ["from", "to"],
+            "properties": {
+              "from": {"type": "integer", "minimum": 1900, "maximum": 9999},
+              "to": {"type": "integer", "minimum": 1900, "maximum": 9999}
+            },
+            "description": "Inclusive years; application validator must also enforce from <= to. Null means unknown."
+          },
+          "manufacturer_key_hex": {
+            "type": ["string", "null"],
+            "pattern": "^[0-9A-Fa-f]{16}$",
+            "description": "64-bit field as hex text to avoid JSON numeric precision loss. Null means absent; not zero. Not consumed by the RX app."
+          },
+          "verification": {"enum": ["synthetic", "unverified", "verified_reference"]},
+          "source": {"type": ["string", "null"]},
+          "notes": {"type": "string"}
+        },
+        "allOf": [
+          {
+            "if": {"properties": {"verification": {"const": "verified_reference"}}},
+            "then": {"properties": {"source": {"type": "string", "minLength": 1}}}
+          }
+        ]
+      }
+    }
+  }
+}

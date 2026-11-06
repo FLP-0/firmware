@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-only
+App(
+    appid="keeloq_rx_lab",
+    name="KeeLoq RX Lab",
+    apptype=FlipperAppType.EXTERNAL,
+    entry_point="keeloq_rx_lab_app",
+    targets=["f7"],
+    requires=["gui"],
+    stack_size=4 * 1024,
+    sources=["*.c"],
+    fap_category="Sub-GHz",
+    fap_version="0.1",
+    fap_description="Passive HCS301 envelope analysis",
+)
