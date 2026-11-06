@@ -93,9 +93,21 @@ compilation ARM de la FAP, validation des imports pour l'API 88.6, tests natifs 
 décodeur, 2 275 contrôles radio existants et audit Sillage réussis. La CI dédiée
 recompile la FAP et relance les tests quand ces sources changent.
 
-**Pas encore vérifié sur matériel :** réception RF, rendu sur LCD, consommation,
-charge de l'ISR et débordements en conditions réelles. Ces vérifications restent
-nécessaires avant de qualifier l'application de stable sur un appareil.
+**Sur un vrai Flipper, le 6 novembre 2026 :**
+- **Installation :** paquet complet du commit `7aa2d518` (version `slg-dev`), installé
+  en environ 3 min 40 après une sauvegarde de `/int` comparée au md5. La version,
+  l'API 88.6 et la région EU sont correctes, et les 11 fichiers de `/int` ont gardé
+  leur taille.
+- **FAP :** celle de l'appareil a la même empreinte md5 que celle compilée.
+- **Ouverture et fermeture :** l'app s'ouvre sur son menu, vu dans le flux d'écran,
+  et Retour la ferme. La mémoire libre revient à 264 octets près. Aucun nouveau
+  plantage n'est enregistré.
+- **Radio :** elle n'a pas été démarrée.
+
+**Pas encore vérifié sur matériel :** réception RF avec une vraie télécommande, les
+écrans autres que le menu, la netteté sur le LCD, consommation, charge de l'ISR et
+débordements en conditions réelles. Ces vérifications restent nécessaires avant de
+qualifier l'application de stable sur un appareil.
 
 Code préparé avec OpenAI Codex à la demande du propriétaire du fork privé.
 Licence : [GPL version 3](../../../LICENSE), identifiant SPDX `GPL-3.0-only`.
