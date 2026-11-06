@@ -12,3 +12,12 @@ cc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-
     -o "$OUT/test_rf_policy"
 
 "$OUT/test_rf_policy"
+
+cc -std=c11 -Wall -Wextra -Werror -pedantic -g \
+    -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -I"$ROOT/applications/external/keeloq_rx_lab/core" \
+    "$ROOT/applications/external/keeloq_rx_lab/core/hcs301_rx.c" \
+    "$ROOT/scripts/tests/keeloq_rx_lab/test_hcs301_rx.c" \
+    -o "$OUT/test_hcs301_rx"
+
+"$OUT/test_hcs301_rx"

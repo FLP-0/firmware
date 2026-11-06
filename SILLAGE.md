@@ -4,6 +4,22 @@
 
 Sillage n'est affilié ni à Flipper Devices, ni à Momentum, ni à Unleashed, ni à RogueMaster.
 
+## Ajout du 6 novembre 2026 : KeeLoq RX Lab
+
+Une application externe de réception passive HCS301 est ajoutée dans
+[`applications/external/keeloq_rx_lab`](applications/external/keeloq_rx_lab/README.md).
+Elle analyse l'enveloppe radio de 66 bits et affiche les champs publics ainsi que
+le bloc opaque de 32 bits. Elle ne déchiffre pas ce bloc, ne prédit aucun code et
+n'émet aucun signal. Les contrôles radio du noyau ne changent pas.
+
+Les tests natifs du décodeur font partie de `scripts/sillage_host_tests.sh`.
+Un workflow dédié compile sa FAP et vérifie ses imports. La validation sur un
+appareil réel reste à effectuer ; cet ajout ne crée pas de nouvelle version
+stable ni de paquet de mise à jour.
+
+Cette contribution a été préparée avec OpenAI Codex, à la demande du propriétaire
+du fork privé, sous GPL-3.0-only. La politique et les crédits amont sont conservés.
+
 ## Réalisé avec une IA, malgré la politique de Momentum
 
 Ce fork a été réalisé avec Claude (Anthropic). Les commits concernés portent la ligne `Co-Authored-By`.

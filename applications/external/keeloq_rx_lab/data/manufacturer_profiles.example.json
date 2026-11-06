@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "profiles": [
+    {
+      "id": "lab-a",
+      "brand": "LAB_ONLY_A",
+      "years": {"from": 2026, "to": 2026},
+      "manufacturer_key_hex": null,
+      "verification": "synthetic",
+      "source": null,
+      "notes": "Fictitious laboratory record. No real manufacturer, literature attribution or key."
+    },
+    {
+      "id": "lab-b-pending",
+      "brand": "LAB_ONLY_B",
+      "years": null,
+      "manufacturer_key_hex": null,
+      "verification": "unverified",
+      "source": null,
+      "notes": "Placeholder requiring verification of brand, years and provenance. No compatibility claim."
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+name: KeeLoq RX Lab
+
+on:
+  push:
+    branches:
+      - "sillage/**"
+    paths:
+      - "applications/external/keeloq_rx_lab/**"
+      - "scripts/tests/keeloq_rx_lab/**"
+      - "scripts/sillage_host_tests.sh"
+      - ".github/workflows/keeloq_rx_lab.yml"
+      - "lib/subghz/devices/**"
+      - "furi/core/**"
+      - "targets/f7/api_symbols.csv"
+      - "fbt_options.py"
+      - "firmware.scons"
+  pull_request:
+    paths:
+      - "applications/external/keeloq_rx_lab/**"
+      - "scripts/tests/keeloq_rx_lab/**"
+      - "scripts/sillage_host_tests.sh"
+      - ".github/workflows/keeloq_rx_lab.yml"
+      - "lib/subghz/devices/**"
+      - "furi/core/**"
+      - "targets/f7/api_symbols.csv"
+      - "fbt_options.py"
+      - "firmware.scons"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Host tests with sanitizers
+        run: sh scripts/sillage_host_tests.sh
+      - name: Build FAP and check imports
+        run: ./fbt fap_keeloq_rx_lab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keeloq-rx-lab-fap
+          path: build/f7-firmware-C/.extapps/keeloq_rx_lab.fap
+          include-hidden-files: true
+          if-no-files-found: error
