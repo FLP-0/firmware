@@ -1,5 +1,6 @@
 #include "cc1101_ext.h"
 #include <lib/subghz/devices/cc1101_configs.h>
+#include <lib/subghz/rf_policy/rf_policy.h>
 
 #include <furi_hal_version.h>
 #include <furi_hal_rtc.h>
@@ -315,6 +316,17 @@ void subghz_device_cc1101_ext_dump_state(void) {
     furi_hal_spi_release(subghz_device_cc1101_ext->spi_bus_handle);
 }
 
+/** Write one preset register, if a preset may write it. This module is receive only: a
+ * command strobe, or a switch to transmit at the end of a received packet, would key it
+ * without subghz_device_cc1101_ext_tx(). Call with the bus acquired. */
+static void subghz_device_cc1101_ext_write_preset_reg(uint8_t reg, uint8_t value) {
+    if(!rf_policy_preset_reg_filter(reg, &value)) {
+        FURI_LOG_W(TAG, "Preset write to %02X ignored: not a configuration register", reg);
+        return;
+    }
+    cc1101_write_reg(subghz_device_cc1101_ext->spi_bus_handle, reg, value);
+}
+
 void subghz_device_cc1101_ext_load_custom_preset(const uint8_t* preset_data) {
     //load config
     subghz_device_cc1101_ext_reset();
@@ -322,8 +334,7 @@ void subghz_device_cc1101_ext_load_custom_preset(const uint8_t* preset_data) {
     uint32_t i = 0;
     uint8_t pa[8] = {0};
     while(preset_data[i]) {
-        cc1101_write_reg(
-            subghz_device_cc1101_ext->spi_bus_handle, preset_data[i], preset_data[i + 1]);
+        subghz_device_cc1101_ext_write_preset_reg(preset_data[i], preset_data[i + 1]);
         i += 2;
     }
     furi_hal_spi_release(subghz_device_cc1101_ext->spi_bus_handle);
@@ -351,7 +362,7 @@ void subghz_device_cc1101_ext_load_registers(const uint8_t* data) {
     furi_hal_spi_acquire(subghz_device_cc1101_ext->spi_bus_handle);
     uint32_t i = 0;
     while(data[i]) {
-        cc1101_write_reg(subghz_device_cc1101_ext->spi_bus_handle, data[i], data[i + 1]);
+        subghz_device_cc1101_ext_write_preset_reg(data[i], data[i + 1]);
         i += 2;
     }
     furi_hal_spi_release(subghz_device_cc1101_ext->spi_bus_handle);

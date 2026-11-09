@@ -131,14 +131,15 @@ def check_hal():
 
     switches = len(re.findall(r"\bcc1101_switch_to_tx\(", hal))
     check("internal radio has one TX switch", switches == 1, str(switches))
+    # true: each switch of the chip to TX is judged again, even with a transmission open
     body = function_body(hal, "furi_hal_subghz_tx") or ""
-    gate, switch = body.find("furi_hal_subghz_policy_tx_open()"), body.find(
+    gate, switch = body.find("furi_hal_subghz_policy_tx_open(true)"), body.find(
         "cc1101_switch_to_tx("
     )
     check("TX switch is behind the gate", 0 <= gate < switch, body.strip()[:80])
 
     body = function_body(hal, "furi_hal_subghz_start_async_tx") or ""
-    gate, allocation = body.find("furi_hal_subghz_policy_tx_open()"), body.find(
+    gate, allocation = body.find("furi_hal_subghz_policy_tx_open(false)"), body.find(
         "malloc("
     )
     check("async TX is refused before allocating", 0 <= gate < allocation)
@@ -146,6 +147,22 @@ def check_hal():
         "async TX reads its allowance",
         "furi_hal_subghz_policy_get_tx_allowance_us()" in body,
     )
+
+    policy = read("lib/subghz/rf_policy/rf_policy.c")
+    body = function_body(hal, "furi_hal_subghz_policy_tx_open") or ""
+    check(
+        "the gate reads the tuned frequency each time",
+        "furi_hal_subghz_get_tuned_frequency()" in body
+        and "rf_policy_tx_open(" in body,
+    )
+    body = function_body(policy, "rf_policy_tx_open") or ""
+    check(
+        "an open transmission is judged again when keyed or retuned",
+        "tx->open && !keying && tx->frequency_hz == tuned_hz" in body
+        and "rf_policy_check(" in body,
+    )
+    body = function_body(hal, "furi_hal_subghz_check_tx") or ""
+    check("the pre-check rounds like the chip", "rf_policy_tuned_hz(" in body)
 
     body = function_body(hal, "furi_hal_subghz_async_tx_refill") or ""
     check("async TX is cut at the budget", "allowance_us" in body)
@@ -171,6 +188,18 @@ def check_hal():
             "furi_hal_subghz_write_preset_reg" in body
             and "cc1101_write_reg" not in body,
         )
+    body = function_body(hal, "furi_hal_subghz_write_preset_reg") or ""
+    check(
+        "preset registers go through the filter",
+        "rf_policy_preset_reg_filter(reg, &value)" in body,
+    )
+    header = read("lib/subghz/rf_policy/rf_policy.h")
+    body = function_body(header, "rf_policy_preset_reg_filter") or ""
+    check(
+        "the filter drops strobes and the switch to TX after RX",
+        "if(reg > 0x2EU) return false;" in body
+        and "reg == 0x17U && (*value & 0x0CU) == 0x08U" in body,
+    )
 
     gated = []
     for path in source_files():
@@ -210,6 +239,21 @@ def check_external_radio():
     check(
         "external radio reports receive only",
         "SubGhzTxBlockedExternal" in body and "SubGhzTxAllowed" not in body,
+    )
+    for name in (
+        "subghz_device_cc1101_ext_load_custom_preset",
+        "subghz_device_cc1101_ext_load_registers",
+    ):
+        body = function_body(driver, name) or ""
+        check(
+            f"{name} filters its registers",
+            "subghz_device_cc1101_ext_write_preset_reg" in body
+            and "cc1101_write_reg" not in body,
+        )
+    body = function_body(driver, "subghz_device_cc1101_ext_write_preset_reg") or ""
+    check(
+        "external radio presets go through the filter",
+        "rf_policy_preset_reg_filter(reg, &value)" in body,
     )
 
 

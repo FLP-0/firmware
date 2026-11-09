@@ -441,6 +441,296 @@ static void test_verdict_text(void) {
     CHECK(strcmp(rf_policy_verdict_get_text((RfPolicyVerdict)99), "Unknown") == 0);
 }
 
+// Written out again on purpose: tuned_hz() above is the reference this module is held to
+static void test_tuned_frequency(void) {
+    CHECK(rf_policy_tuned_hz(433920000U) == 433919830U);
+    CHECK(rf_policy_tuned_hz(868350000U) == 868349853U);
+    CHECK(rf_policy_tuned_hz(315000000U) == 314999664U);
+
+    // The chip only ever rounds down: by less than one step of 26 MHz / 65536, about 396.7 Hz,
+    // and the result is itself cut to a whole number of hertz
+    for(uint32_t frequency = 300000000U; frequency < 928000000U; frequency += 99991U) {
+        const uint32_t tuned = rf_policy_tuned_hz(frequency);
+        CHECK(tuned == tuned_hz(frequency));
+        CHECK(tuned <= frequency);
+        CHECK(frequency - tuned <= 397U);
+    }
+}
+
+// Asking whether a frequency may transmit and transmitting on it must agree: both have to
+// judge where the chip lands. 868.1625 MHz is the lowest carrier the margin allows, but the
+// chip lands 300 Hz below it, inside the margin, and so do the 97 Hz above
+static void test_tuned_frequency_at_the_margins(void) {
+    RfPolicy policy;
+    rf_policy_reset(&policy);
+
+    CHECK(rf_policy_tuned_hz(868162500U) == 868162200U);
+    for(uint32_t frequency = 868162500U; frequency < 868162598U; frequency++) {
+        CHECK(rf_policy_check(&policy, frequency, 0) == RfPolicyVerdictAllowed);
+        CHECK(
+            rf_policy_check(&policy, rf_policy_tuned_hz(frequency), 0) ==
+            RfPolicyVerdictBlockedEdge);
+    }
+    CHECK(rf_policy_check(&policy, rf_policy_tuned_hz(868162598U), 0) == RfPolicyVerdictAllowed);
+
+    // 433.0625 MHz is a whole number of steps, and rounding down only helps at an upper limit
+    CHECK(rf_policy_tuned_hz(433062500U) == 433062500U);
+    CHECK(rf_policy_check(&policy, rf_policy_tuned_hz(433062500U), 0) == RfPolicyVerdictAllowed);
+    CHECK(rf_policy_check(&policy, rf_policy_tuned_hz(434777500U), 0) == RfPolicyVerdictAllowed);
+    CHECK(rf_policy_check(&policy, rf_policy_tuned_hz(868537500U), 0) == RfPolicyVerdictAllowed);
+
+    // Rounding never lets in a request that is past an upper limit by a full step or more
+    CHECK(
+        rf_policy_check(&policy, rf_policy_tuned_hz(434777500U + 397U), 0) ==
+        RfPolicyVerdictBlockedEdge);
+    CHECK(
+        rf_policy_check(&policy, rf_policy_tuned_hz(868537500U + 397U), 0) ==
+        RfPolicyVerdictBlockedEdge);
+}
+
+static void test_tx_arming_an_open_carrier_is_the_same_transmission(void) {
+    RfPolicy policy;
+    RfPolicyTx tx = {0};
+    rf_policy_reset(&policy);
+    const RfPolicyBand* band = rf_policy_band_find(FREQ_433);
+
+    // set_tx keys the chip, start_async_tx then arms the signal on the same frequency
+    CHECK(rf_policy_tx_open(&policy, &tx, FREQ_433, 1000U, true) == RfPolicyVerdictAllowed);
+    CHECK(tx.open);
+    CHECK(tx.frequency_hz == FREQ_433);
+    CHECK(rf_policy_tx_open(&policy, &tx, FREQ_433, 1004U, false) == RfPolicyVerdictAllowed);
+    CHECK(tx.open);
+    CHECK(tx.charged_ms == 1000U);
+
+    // The airtime runs from the first admission, and is charged once
+    rf_policy_tx_close(&policy, &tx, 3000U);
+    CHECK(!tx.open);
+    CHECK(rf_policy_used_ms(&policy, band, 3000U) == 2000U);
+    rf_policy_tx_close(&policy, &tx, 9000U);
+    rf_policy_tx_settle(&policy, &tx, 9500U);
+    CHECK(rf_policy_used_ms(&policy, band, 9500U) == 2000U);
+}
+
+// The chip goes idle on its own at the end of a packet. Tuned elsewhere and keyed again
+// without a call that ends the transmission, it used to be let through unchecked
+static void test_tx_open_is_judged_again_when_retuned(void) {
+    static const uint32_t refused[] = {315000000U, 433049999U, 868800000U, 915000000U};
+    static const uint32_t at_edge[] = {433055000U, 434785000U, 868155000U, 868545000U};
+
+    for(int keying = 0; keying <= 1; keying++) {
+        RfPolicy policy;
+        RfPolicyTx tx = {0};
+        rf_policy_reset(&policy);
+        const RfPolicyBand* band = rf_policy_band_find(FREQ_433);
+
+        CHECK(rf_policy_tx_open(&policy, &tx, FREQ_433, 0U, true) == RfPolicyVerdictAllowed);
+        for(size_t i = 0; i < sizeof(refused) / sizeof(refused[0]); i++) {
+            CHECK(
+                rf_policy_tx_open(&policy, &tx, refused[i], 10U, keying) ==
+                RfPolicyVerdictBlockedBand);
+        }
+        for(size_t i = 0; i < sizeof(at_edge) / sizeof(at_edge[0]); i++) {
+            CHECK(
+                rf_policy_tx_open(&policy, &tx, at_edge[i], 10U, keying) ==
+                RfPolicyVerdictBlockedEdge);
+        }
+
+        // A refusal ends nothing: the chip may still be on the air where it was admitted
+        CHECK(tx.open);
+        CHECK(tx.frequency_hz == FREQ_433);
+        rf_policy_tx_close(&policy, &tx, 500U);
+        CHECK(rf_policy_used_ms(&policy, band, 500U) == 500U);
+    }
+}
+
+static void test_tx_retuned_inside_the_bands_moves_the_airtime(void) {
+    RfPolicy policy;
+    RfPolicyTx tx = {0};
+    rf_policy_reset(&policy);
+    const RfPolicyBand* band_433 = rf_policy_band_find(FREQ_433);
+    const RfPolicyBand* band_868 = rf_policy_band_find(FREQ_868);
+
+    CHECK(rf_policy_tx_open(&policy, &tx, FREQ_433, 0U, true) == RfPolicyVerdictAllowed);
+    CHECK(rf_policy_tx_open(&policy, &tx, FREQ_868, 1000U, true) == RfPolicyVerdictAllowed);
+    CHECK(tx.frequency_hz == FREQ_868);
+    rf_policy_tx_close(&policy, &tx, 1500U);
+
+    CHECK(rf_policy_used_ms(&policy, band_433, 1500U) == 1000U);
+    CHECK(rf_policy_used_ms(&policy, band_868, 1500U) == 500U);
+}
+
+// A carrier left open used up the budget. Keying the chip again was let through, since only
+// the first admission looked at the budget
+static void test_tx_keyed_again_without_budget_is_refused(void) {
+    RfPolicy policy;
+    RfPolicyTx tx = {0};
+    rf_policy_reset(&policy);
+    const RfPolicyBand* band = rf_policy_band_find(FREQ_868);
+
+    CHECK(rf_policy_tx_open(&policy, &tx, FREQ_868, 0U, true) == RfPolicyVerdictAllowed);
+    CHECK(
+        rf_policy_tx_open(&policy, &tx, FREQ_868, BUDGET_868 - 1U, true) ==
+        RfPolicyVerdictAllowed);
+    CHECK(rf_policy_remaining_ms(&policy, band, BUDGET_868 - 1U) == 1U);
+    CHECK(
+        rf_policy_tx_open(&policy, &tx, FREQ_868, BUDGET_868, true) ==
+        RfPolicyVerdictBlockedBudget);
+    CHECK(rf_policy_remaining_ms(&policy, band, BUDGET_868) == 0U);
+
+    // Still open, so still charged: the chip was not switched off by the refusal
+    CHECK(tx.open);
+    rf_policy_tx_settle(&policy, &tx, BUDGET_868 + 250U);
+    CHECK(rf_policy_used_ms(&policy, band, BUDGET_868 + 250U) == BUDGET_868 + 250U);
+
+    // Arming a signal on that carrier is not a new transmission: the signal gets no airtime
+    // and ends at once, which is how furi_hal_subghz_start_async_tx() cuts it
+    CHECK(
+        rf_policy_tx_open(&policy, &tx, FREQ_868, BUDGET_868 + 250U, false) ==
+        RfPolicyVerdictAllowed);
+
+    // Once ended, nothing opens before the band has airtime again
+    rf_policy_tx_close(&policy, &tx, BUDGET_868 + 300U);
+    CHECK(
+        rf_policy_tx_open(&policy, &tx, FREQ_868, BUDGET_868 + 400U, true) ==
+        RfPolicyVerdictBlockedBudget);
+    CHECK(
+        rf_policy_tx_open(&policy, &tx, FREQ_868, BUDGET_868 + 400U, false) ==
+        RfPolicyVerdictBlockedBudget);
+    CHECK(!tx.open);
+    // The other band is not concerned
+    CHECK(
+        rf_policy_tx_open(&policy, &tx, FREQ_433, BUDGET_868 + 500U, true) ==
+        RfPolicyVerdictAllowed);
+}
+
+static void test_tx_refused_when_nothing_is_open(void) {
+    RfPolicy policy;
+    RfPolicyTx tx = {0};
+    rf_policy_reset(&policy);
+
+    for(int keying = 0; keying <= 1; keying++) {
+        CHECK(
+            rf_policy_tx_open(&policy, &tx, 315000000U, 0U, keying) == RfPolicyVerdictBlockedBand);
+        CHECK(
+            rf_policy_tx_open(&policy, &tx, 868545000U, 0U, keying) == RfPolicyVerdictBlockedEdge);
+        CHECK(!tx.open);
+    }
+    // Nothing was charged for what never opened
+    rf_policy_tx_close(&policy, &tx, 60000U);
+    CHECK(rf_policy_used_ms(&policy, rf_policy_band_find(FREQ_868), 60000U) == 0U);
+    CHECK(rf_policy_used_ms(&policy, rf_policy_band_find(FREQ_433), 60000U) == 0U);
+}
+
+static void test_tx_counter_wrap(void) {
+    RfPolicy policy;
+    RfPolicyTx tx = {0};
+    rf_policy_reset(&policy);
+    const RfPolicyBand* band = rf_policy_band_find(FREQ_433);
+
+    const uint32_t start = UINT32_MAX - 255U;
+    CHECK(rf_policy_tx_open(&policy, &tx, FREQ_433, start, true) == RfPolicyVerdictAllowed);
+    rf_policy_tx_close(&policy, &tx, start + 512U);
+    CHECK(rf_policy_used_ms(&policy, band, start + 512U) == 512U);
+}
+
+// The seven presets of the firmware, in lib/subghz/devices/cc1101_configs.c: pairs of
+// register and value up to a zero, a second zero, then the eight values of the PA table
+extern const uint8_t subghz_device_cc1101_preset_ook_270khz_async_regs[];
+extern const uint8_t subghz_device_cc1101_preset_ook_650khz_async_regs[];
+extern const uint8_t subghz_device_cc1101_preset_2fsk_dev2_38khz_async_regs[];
+extern const uint8_t subghz_device_cc1101_preset_2fsk_dev12khz_async_regs[];
+extern const uint8_t subghz_device_cc1101_preset_2fsk_dev47_6khz_async_regs[];
+extern const uint8_t subghz_device_cc1101_preset_msk_99_97kb_async_regs[];
+extern const uint8_t subghz_device_cc1101_preset_gfsk_9_99kb_async_regs[];
+
+static void test_preset_filter_leaves_the_stock_presets_alone(void) {
+    const uint8_t* const presets[] = {
+        subghz_device_cc1101_preset_ook_270khz_async_regs,
+        subghz_device_cc1101_preset_ook_650khz_async_regs,
+        subghz_device_cc1101_preset_2fsk_dev2_38khz_async_regs,
+        subghz_device_cc1101_preset_2fsk_dev12khz_async_regs,
+        subghz_device_cc1101_preset_2fsk_dev47_6khz_async_regs,
+        subghz_device_cc1101_preset_msk_99_97kb_async_regs,
+        subghz_device_cc1101_preset_gfsk_9_99kb_async_regs,
+    };
+
+    size_t registers = 0;
+    for(size_t p = 0; p < sizeof(presets) / sizeof(presets[0]); p++) {
+        const uint8_t* preset = presets[p];
+        size_t i = 0;
+        for(; preset[i]; i += 2) {
+            uint8_t value = preset[i + 1];
+            CHECK(rf_policy_preset_reg_filter(preset[i], &value));
+            CHECK(value == preset[i + 1]);
+            registers++;
+        }
+        CHECK(i >= 20U);
+
+        uint8_t patable[RF_POLICY_PATABLE_SIZE];
+        memcpy(patable, &preset[i + 2], sizeof(patable));
+        CHECK(!rf_policy_patable_sanitize(patable));
+        CHECK(memcmp(patable, &preset[i + 2], sizeof(patable)) == 0);
+    }
+    CHECK(registers >= 7U * 10U);
+}
+
+static void test_preset_filter_drops_what_is_not_configuration(void) {
+    // Every address above TEST0: the strobes from SRES to SNOP, the PA table, the FIFO, and
+    // every address with the read or the burst bit, which reads or reaches the status registers
+    for(unsigned reg = 0x2FU; reg <= 0xFFU; reg++) {
+        for(unsigned value = 0; value <= 0xFFU; value += 0x33U) {
+            uint8_t written = (uint8_t)value;
+            CHECK(!rf_policy_preset_reg_filter((uint8_t)reg, &written));
+            CHECK(written == value);
+        }
+    }
+
+    // STX keys the chip, on the frequency that the three registers before it have just set
+    uint8_t nop = 0x3D;
+    CHECK(!rf_policy_preset_reg_filter(0x35, &nop));
+    // SRX, SFSTXON, SCAL and SWOR as well: a preset has no business in the state machine
+    CHECK(!rf_policy_preset_reg_filter(0x34, &nop));
+    CHECK(!rf_policy_preset_reg_filter(0x31, &nop));
+    CHECK(!rf_policy_preset_reg_filter(0x33, &nop));
+    CHECK(!rf_policy_preset_reg_filter(0x38, &nop));
+    // The PA table, with or without the burst bit, and the FIFO
+    CHECK(!rf_policy_preset_reg_filter(0x3E, &nop));
+    CHECK(!rf_policy_preset_reg_filter(0x7E, &nop));
+    CHECK(!rf_policy_preset_reg_filter(0x3F, &nop));
+
+    // Every configuration register is written as asked, MCSM1 apart
+    for(unsigned reg = 0x00U; reg <= 0x2EU; reg++) {
+        if(reg == 0x17U) continue;
+        for(unsigned value = 0; value <= 0xFFU; value++) {
+            uint8_t written = (uint8_t)value;
+            CHECK(rf_policy_preset_reg_filter((uint8_t)reg, &written));
+            CHECK(written == value);
+        }
+    }
+}
+
+static void test_preset_filter_keeps_receive_from_keying_the_chip(void) {
+    for(unsigned value = 0; value <= 0xFFU; value++) {
+        uint8_t written = (uint8_t)value;
+        CHECK(rf_policy_preset_reg_filter(0x17, &written));
+
+        // RXOFF_MODE, bits 3:2: 2 is "transmit once a packet is received"
+        const unsigned rxoff = (value >> 2) & 3U;
+        if(rxoff == 2U) {
+            CHECK(((written >> 2) & 3U) == 0U);
+            CHECK((written & 0xF3U) == (value & 0xF3U));
+        } else {
+            CHECK(written == value);
+        }
+        CHECK(((written >> 2) & 3U) != 2U);
+    }
+
+    // The reset value of MCSM1, which no stock preset changes, is left alone
+    uint8_t reset_value = 0x30;
+    CHECK(rf_policy_preset_reg_filter(0x17, &reset_value));
+    CHECK(reset_value == 0x30);
+}
+
 int main(void) {
     test_band_edges();
     test_edge_margin();
@@ -468,6 +758,17 @@ int main(void) {
     test_snapshot_clock_set_back();
     test_pa_values();
     test_verdict_text();
+    test_tuned_frequency();
+    test_tuned_frequency_at_the_margins();
+    test_tx_arming_an_open_carrier_is_the_same_transmission();
+    test_tx_open_is_judged_again_when_retuned();
+    test_tx_retuned_inside_the_bands_moves_the_airtime();
+    test_tx_keyed_again_without_budget_is_refused();
+    test_tx_refused_when_nothing_is_open();
+    test_tx_counter_wrap();
+    test_preset_filter_leaves_the_stock_presets_alone();
+    test_preset_filter_drops_what_is_not_configuration();
+    test_preset_filter_keeps_receive_from_keying_the_chip();
 
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

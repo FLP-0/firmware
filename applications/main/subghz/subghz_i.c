@@ -58,8 +58,13 @@ bool subghz_tx_start(SubGhz* subghz, FlipperFormat* flipper_format) {
     case SubGhzTxRxStartTxStateErrorOnlyRx:
         uint32_t frequency = subghz_txrx_get_preset(subghz->txrx).frequency;
         SubGhzTx can_tx = subghz_txrx_radio_device_check_tx(subghz->txrx, frequency);
-        // The chip may be tuned elsewhere than the signal says, what it refuses still stands
-        if(can_tx == SubGhzTxAllowed) can_tx = SubGhzTxBlockedRegion;
+        // The chip may be tuned elsewhere than the signal says: what it has just refused
+        // stands, with the reason it gave
+        if(can_tx == SubGhzTxAllowed) {
+            uint32_t refused_frequency = 0;
+            can_tx = furi_hal_subghz_policy_get_last_refusal(&refused_frequency);
+            if(can_tx == SubGhzTxAllowed) can_tx = SubGhzTxBlockedRegion;
+        }
         furi_hal_subghz_policy_set_last_refusal(can_tx, frequency);
         if(subghz->last_settings->tx_journal) {
             subghz_tx_journal_add(frequency, 0, subghz_tx_refusal_text(can_tx));

@@ -54,14 +54,16 @@ volatile FuriHalSubGhz furi_hal_subghz = {
 /** Transmit policy state. The airtime record is copied to the RTC backup registers */
 typedef struct {
     RfPolicy policy;
-    bool tx_open; /**< The chip may be transmitting since tx_charged_ms */
-    uint32_t tx_frequency; /**< Frequency the chip was tuned to when the transmission opened */
-    uint32_t tx_charged_ms; /**< Time up to which the open transmission is already charged */
+    RfPolicyTx tx; /**< The transmission the chip may be in the middle of */
     SubGhzTx last_refusal;
     uint32_t last_refusal_frequency;
 } FuriHalSubGhzPolicy;
 
 static FuriHalSubGhzPolicy furi_hal_subghz_policy = {0};
+
+_Static_assert(
+    RF_POLICY_CC1101_QUARTZ_HZ == CC1101_QUARTZ && RF_POLICY_CC1101_FDIV == CC1101_FDIV,
+    "rf_policy_tuned_hz() must round like cc1101_set_frequency()");
 
 // Sillage: the four setters below stay exported so that existing FAPs still load,
 // but nothing can raise the counter step or unlock a frequency anymore
@@ -125,13 +127,8 @@ static void furi_hal_subghz_policy_restore(void) {
 
 /** Charge the airtime of the open transmission. Call in a critical section */
 static void furi_hal_subghz_policy_settle(uint32_t now_ms) {
-    if(furi_hal_subghz_policy.tx_open) {
-        rf_policy_charge(
-            &furi_hal_subghz_policy.policy,
-            furi_hal_subghz_policy.tx_frequency,
-            now_ms - furi_hal_subghz_policy.tx_charged_ms,
-            now_ms);
-        furi_hal_subghz_policy.tx_charged_ms = now_ms;
+    if(furi_hal_subghz_policy.tx.open) {
+        rf_policy_tx_settle(&furi_hal_subghz_policy.policy, &furi_hal_subghz_policy.tx, now_ms);
         furi_hal_subghz_policy_save(now_ms);
     }
 }
@@ -150,26 +147,24 @@ static SubGhzTx furi_hal_subghz_policy_verdict_to_tx(RfPolicyVerdict verdict) {
 }
 
 /** Admit a transmission on the tuned frequency, or record why it is refused.
- * A transmission that is already open stays admitted: set_tx then start_async_tx
- * is one transmission, and the airtime left is enforced while it runs. */
-static bool furi_hal_subghz_policy_tx_open(void) {
+ * set_tx then start_async_tx is one transmission: the second one arms the signal of a
+ * carrier that is already on, and passes `keying` as false. Every switch of the chip to
+ * transmit is judged, even with a transmission open: the chip may have gone idle on its
+ * own since, at the end of a packet, and been tuned elsewhere. See rf_policy_tx_open(). */
+static bool furi_hal_subghz_policy_tx_open(bool keying) {
     const uint32_t frequency = furi_hal_subghz_get_tuned_frequency();
-    SubGhzTx result = SubGhzTxAllowed;
 
     FURI_CRITICAL_ENTER();
-    if(!furi_hal_subghz_policy.tx_open) {
-        const uint32_t now_ms = furi_get_tick();
-        result = furi_hal_subghz_policy_verdict_to_tx(
-            rf_policy_check(&furi_hal_subghz_policy.policy, frequency, now_ms));
-        if(result == SubGhzTxAllowed) {
-            furi_hal_subghz_policy.tx_open = true;
-            furi_hal_subghz_policy.tx_frequency = frequency;
-            furi_hal_subghz_policy.tx_charged_ms = now_ms;
-        } else {
-            furi_hal_subghz_policy.last_refusal = result;
-            furi_hal_subghz_policy.last_refusal_frequency = frequency;
-        }
+    const uint32_t now_ms = furi_get_tick();
+    const bool was_open = furi_hal_subghz_policy.tx.open;
+    const SubGhzTx result = furi_hal_subghz_policy_verdict_to_tx(rf_policy_tx_open(
+        &furi_hal_subghz_policy.policy, &furi_hal_subghz_policy.tx, frequency, now_ms, keying));
+    if(result != SubGhzTxAllowed) {
+        furi_hal_subghz_policy.last_refusal = result;
+        furi_hal_subghz_policy.last_refusal_frequency = frequency;
     }
+    // Judging an open transmission again charges it up to now
+    if(was_open) furi_hal_subghz_policy_save(now_ms);
     FURI_CRITICAL_EXIT();
 
     return result == SubGhzTxAllowed;
@@ -179,7 +174,7 @@ static bool furi_hal_subghz_policy_tx_open(void) {
 static void furi_hal_subghz_policy_tx_close(void) {
     FURI_CRITICAL_ENTER();
     furi_hal_subghz_policy_settle(furi_get_tick());
-    furi_hal_subghz_policy.tx_open = false;
+    furi_hal_subghz_policy.tx.open = false;
     FURI_CRITICAL_EXIT();
 }
 
@@ -190,7 +185,7 @@ static uint32_t furi_hal_subghz_policy_get_tx_allowance_us(void) {
     furi_hal_subghz_policy_settle(now_ms);
     const uint32_t remaining_ms = rf_policy_remaining_ms(
         &furi_hal_subghz_policy.policy,
-        rf_policy_band_find(furi_hal_subghz_policy.tx_frequency),
+        rf_policy_band_find(furi_hal_subghz_policy.tx.frequency_hz),
         now_ms);
     FURI_CRITICAL_EXIT();
 
@@ -253,12 +248,12 @@ bool furi_hal_subghz_tx_is_within_budget(void) {
     bool within_budget = true;
 
     FURI_CRITICAL_ENTER();
-    if(furi_hal_subghz_policy.tx_open) {
+    if(furi_hal_subghz_policy.tx.open) {
         const uint32_t now_ms = furi_get_tick();
         furi_hal_subghz_policy_settle(now_ms);
         within_budget = rf_policy_remaining_ms(
                             &furi_hal_subghz_policy.policy,
-                            rf_policy_band_find(furi_hal_subghz_policy.tx_frequency),
+                            rf_policy_band_find(furi_hal_subghz_policy.tx.frequency_hz),
                             now_ms) > 0;
     }
     FURI_CRITICAL_EXIT();
@@ -370,12 +365,17 @@ void furi_hal_subghz_dump_state(void) {
     furi_hal_spi_release(&furi_hal_spi_bus_handle_subghz);
 }
 
-/** Write one preset register, except the PA table: it only loads through the policy check.
- * Call with the bus acquired. */
+/** Write one preset register, if a preset may write it: no command strobe, which would key
+ * the chip without the policy, no PA table, which only loads through the policy check, and
+ * no switch to transmit at the end of a received packet. Call with the bus acquired. */
 static void furi_hal_subghz_write_preset_reg(uint8_t reg, uint8_t value) {
-    if((reg & ~(CC1101_READ | CC1101_BURST)) == CC1101_PATABLE) {
-        FURI_LOG_W(TAG, "Preset register write to the PA table ignored");
+    const uint8_t asked = value;
+    if(!rf_policy_preset_reg_filter(reg, &value)) {
+        FURI_LOG_W(TAG, "Preset write to %02X ignored: not a configuration register", reg);
         return;
+    }
+    if(value != asked) {
+        FURI_LOG_W(TAG, "Preset register %02X: %02X replaced by %02X", reg, asked, value);
     }
     cc1101_write_reg(&furi_hal_spi_bus_handle_subghz, reg, value);
 }
@@ -535,7 +535,7 @@ void furi_hal_subghz_rx(void) {
 }
 
 bool furi_hal_subghz_tx(void) {
-    if(!furi_hal_subghz_policy_tx_open()) return false;
+    if(!furi_hal_subghz_policy_tx_open(true)) return false;
     furi_hal_spi_acquire(&furi_hal_spi_bus_handle_subghz);
     cc1101_switch_to_tx(&furi_hal_spi_bus_handle_subghz);
     //waiting for the chip to switch to Tx mode
@@ -604,10 +604,14 @@ SubGhzTx furi_hal_subghz_check_tx(uint32_t value) {
         return SubGhzTxUnsupported;
     }
 
+    // Judged where the chip would really tune, so that this answer and the one given when
+    // transmitting are the same
+    const uint32_t tuned = rf_policy_tuned_hz(value);
+
     FURI_CRITICAL_ENTER();
     const uint32_t now_ms = furi_get_tick();
     furi_hal_subghz_policy_settle(now_ms);
-    const RfPolicyVerdict verdict = rf_policy_check(&furi_hal_subghz_policy.policy, value, now_ms);
+    const RfPolicyVerdict verdict = rf_policy_check(&furi_hal_subghz_policy.policy, tuned, now_ms);
     FURI_CRITICAL_EXIT();
 
     return furi_hal_subghz_policy_verdict_to_tx(verdict);
@@ -893,7 +897,7 @@ static void furi_hal_subghz_async_tx_refill(uint32_t* buffer, size_t samples) {
                 duration = 0;
                 furi_hal_subghz_policy.last_refusal = SubGhzTxBlockedBudget;
                 furi_hal_subghz_policy.last_refusal_frequency =
-                    furi_hal_subghz_policy.tx_frequency;
+                    furi_hal_subghz_policy.tx.frequency_hz;
             } else {
                 furi_hal_subghz_async_tx.allowance_us -= duration;
             }
@@ -959,7 +963,7 @@ bool furi_hal_subghz_start_async_tx(FuriHalSubGhzAsyncTxCallback callback, void*
     furi_check(callback);
 
     //If transmission is refused by the policy, before anything is allocated
-    if(!furi_hal_subghz_policy_tx_open()) return false;
+    if(!furi_hal_subghz_policy_tx_open(false)) return false;
 
     furi_hal_subghz_async_tx.callback = callback;
     furi_hal_subghz_async_tx.callback_context = context;

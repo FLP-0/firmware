@@ -160,6 +160,46 @@ void rf_policy_charge(
     *slot = (duration_ms > UINT32_MAX - *slot) ? UINT32_MAX : *slot + duration_ms;
 }
 
+uint32_t rf_policy_tuned_hz(uint32_t frequency_hz) {
+    // Same arithmetic as cc1101_set_frequency(), which truncates twice
+    const uint64_t word =
+        (uint64_t)frequency_hz * RF_POLICY_CC1101_FDIV / RF_POLICY_CC1101_QUARTZ_HZ;
+    return (uint32_t)(word * RF_POLICY_CC1101_QUARTZ_HZ / RF_POLICY_CC1101_FDIV);
+}
+
+void rf_policy_tx_settle(RfPolicy* policy, RfPolicyTx* tx, uint32_t now_ms) {
+    if(!tx->open) return;
+
+    // Unsigned difference, stays correct when the millisecond counter wraps
+    rf_policy_charge(policy, tx->frequency_hz, now_ms - tx->charged_ms, now_ms);
+    tx->charged_ms = now_ms;
+}
+
+RfPolicyVerdict rf_policy_tx_open(
+    RfPolicy* policy,
+    RfPolicyTx* tx,
+    uint32_t tuned_hz,
+    uint32_t now_ms,
+    bool keying) {
+    if(tx->open && !keying && tx->frequency_hz == tuned_hz) return RfPolicyVerdictAllowed;
+
+    // What is already open is charged where it was admitted, before anything changes
+    rf_policy_tx_settle(policy, tx, now_ms);
+
+    const RfPolicyVerdict verdict = rf_policy_check(policy, tuned_hz, now_ms);
+    if(verdict == RfPolicyVerdictAllowed) {
+        tx->open = true;
+        tx->frequency_hz = tuned_hz;
+        tx->charged_ms = now_ms;
+    }
+    return verdict;
+}
+
+void rf_policy_tx_close(RfPolicy* policy, RfPolicyTx* tx, uint32_t now_ms) {
+    rf_policy_tx_settle(policy, tx, now_ms);
+    tx->open = false;
+}
+
 static uint32_t rf_policy_snapshot_check(uint32_t time_s, uint32_t used) {
     // The seed keeps cleared registers from passing as a valid record
     uint32_t check = 0xA5U;

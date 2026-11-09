@@ -6,8 +6,11 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 
+# The firmware's own presets are built in, so that the tests see what the radio is given
 cc -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -I"$ROOT/lib/subghz/rf_policy/tests/host" -I"$ROOT/lib/drivers" \
     "$ROOT/lib/subghz/rf_policy/rf_policy.c" \
+    "$ROOT/lib/subghz/devices/cc1101_configs.c" \
     "$ROOT/lib/subghz/rf_policy/tests/test_rf_policy.c" \
     -o "$OUT/test_rf_policy"
 

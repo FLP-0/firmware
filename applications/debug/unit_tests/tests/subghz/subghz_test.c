@@ -496,6 +496,88 @@ MU_TEST(subghz_policy_frequency_test) {
     furi_hal_subghz_sleep();
 }
 
+// One byte to the CC1101 and its status byte back: bits 6 to 4 are its state, 0 for idle, 2 for TX
+static uint8_t subghz_policy_chip_state(uint8_t strobe) {
+    uint8_t status = 0;
+    furi_hal_spi_acquire(&furi_hal_spi_bus_handle_subghz);
+    furi_hal_spi_bus_trx(&furi_hal_spi_bus_handle_subghz, &strobe, &status, 1, 100);
+    furi_hal_spi_release(&furi_hal_spi_bus_handle_subghz);
+    return (status >> 4) & 0x07;
+}
+
+// At the end of a packet the chip goes idle on its own, without a call that ends the
+// transmission. Tuned elsewhere and switched to TX again, it must be refused: only the first
+// switch used to be judged. The antenna path stays isolated. The carrier at 433.92 MHz lasts
+// a few milliseconds and takes as much of the budget.
+MU_TEST(subghz_policy_retune_test) {
+    bool level = false;
+    furi_hal_subghz_reset();
+    furi_hal_subghz_load_custom_preset(subghz_device_cc1101_preset_ook_650khz_async_regs);
+    furi_hal_subghz_set_frequency_and_path(433920000);
+    furi_hal_subghz_set_path(FuriHalSubGhzPathIsolate);
+
+    // An earlier run in the last hour may have used up the budget of the band
+    if(!furi_hal_subghz_tx()) {
+        furi_hal_subghz_sleep();
+        return;
+    }
+
+    // SIDLE, sent past the HAL: what the end of a packet does
+    subghz_policy_chip_state(0x36);
+    furi_delay_ms(2);
+    const bool idle = subghz_policy_chip_state(0x3D) == 0;
+    bool keyed = false;
+    bool armed = false;
+    if(idle) {
+        furi_hal_subghz_set_frequency(315000000);
+        keyed = furi_hal_subghz_tx();
+        armed = !keyed && furi_hal_subghz_start_async_tx(subghz_policy_endless_yield, &level);
+        if(armed) furi_hal_subghz_stop_async_tx();
+    }
+    furi_hal_subghz_idle();
+    furi_hal_subghz_sleep();
+
+    mu_assert(idle, "Chip not idle after SIDLE");
+    mu_assert(!keyed, "TX opened at 315 MHz once retuned");
+    mu_assert(!armed, "Async TX opened at 315 MHz once retuned");
+    uint32_t frequency = 0;
+    mu_assert(
+        furi_hal_subghz_policy_get_last_refusal(&frequency) == SubGhzTxBlockedRegion,
+        "Refusal not recorded");
+    mu_assert(frequency > 314000000 && frequency < 316000000, "Refused frequency not recorded");
+}
+
+// A preset is data, often from a file: it must not key the chip. This one sets 315 MHz, asks
+// for "transmit once a packet is received", then holds the STX strobe where a register goes.
+// The antenna path stays isolated.
+MU_TEST(subghz_policy_preset_test) {
+    static const uint8_t preset[] = {
+        0x0D, 0x0C, 0x0E, 0x1D, 0x0F, 0x89, // FREQ2, FREQ1, FREQ0: 315 MHz
+        0x17, 0x0B, // MCSM1: RXOFF_MODE TX
+        0x35, 0x3D, // STX, then SNOP
+        0x3E, 0xFF, // PA table
+        0x00, 0x00, // End of the registers
+        0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    };
+
+    furi_hal_subghz_reset();
+    furi_hal_subghz_set_path(FuriHalSubGhzPathIsolate);
+    furi_hal_subghz_load_custom_preset(preset);
+    const uint8_t state = subghz_policy_chip_state(0x3D);
+
+    uint8_t request[2] = {0x17 | 0x80, 0};
+    uint8_t answer[2] = {0};
+    furi_hal_spi_acquire(&furi_hal_spi_bus_handle_subghz);
+    furi_hal_spi_bus_trx(&furi_hal_spi_bus_handle_subghz, request, answer, 2, 100);
+    furi_hal_spi_release(&furi_hal_spi_bus_handle_subghz);
+
+    furi_hal_subghz_idle();
+    furi_hal_subghz_sleep();
+
+    mu_assert(state == 0, "A preset keyed the chip");
+    mu_assert_int_eq(0x03, answer[1]);
+}
+
 // Uses up the airtime of the 868 MHz band, at most 36 seconds, with the antenna path isolated.
 // It runs last among the HAL tests. The airtime stays used for an hour, even after a restart:
 // a second run within the hour skips the measure and only checks the refusals.
@@ -1141,6 +1223,8 @@ MU_TEST_SUITE(subghz) {
 
     MU_RUN_TEST(subghz_hal_async_tx_test);
     MU_RUN_TEST(subghz_policy_frequency_test);
+    MU_RUN_TEST(subghz_policy_retune_test);
+    MU_RUN_TEST(subghz_policy_preset_test);
     MU_RUN_TEST(subghz_policy_budget_cut_test);
 
     MU_RUN_TEST(subghz_decoder_came_atomo_test);
