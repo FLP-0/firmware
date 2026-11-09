@@ -6,12 +6,13 @@ HCS301, intégrée à Sillage. Le paquet normal `./fbt fap_dist` inclut sa FAP d
 
 ## Utilisation
 
-- Haut/Bas choisissent `Capturer`, `Analyser`, `Demo locale` ou `Informations`.
+- Haut/Bas choisissent `Capture`, `Analyze`, `Local demo` ou `About`. Les textes à l'écran sont
+  en anglais, comme le reste de l'interface et comme le demande la charte de Sillage.
 - Gauche/Droite dans le menu choisissent 315,00 / 433,92 / 868,35 MHz, en OOK650.
-- `Capturer` attend une enveloppe puis arrête la réception et affiche le résultat.
-- `Analyser` affiche le dernier résultat, conservé uniquement en RAM.
-- `Demo locale` affiche des champs fictifs sans utiliser la radio.
-- `Informations` comporte deux pages, accessibles avec Gauche/Droite.
+- `Capture` attend une enveloppe puis arrête la réception et affiche le résultat.
+- `Analyze` affiche le dernier résultat, conservé uniquement en RAM.
+- `Local demo` affiche des champs fictifs sans utiliser la radio.
+- `About` comporte deux pages, accessibles avec Gauche/Droite.
 - Retour arrête la capture et revient au menu ; Retour depuis le menu ferme l'app.
 
 La radio utilisée est le CC1101 interne. La présence du périphérique se vérifie
@@ -34,7 +35,7 @@ près. Le décalage accepté va jusqu'à 40 % de Te, soit 160 µs à 400 µs et 
 200 µs, dans un sens comme dans l'autre.
 
 L'écran affiche le numéro de série, le bouton, les indicateurs batterie/répétition
-et le bloc opaque. Il ne déchiffre pas ce bloc et indique `Compteur: inconnu`.
+et le bloc opaque. Il ne déchiffre pas ce bloc et indique `Counter: unknown`.
 Une enveloppe au bon format n'est pas authentifiée ; le format ne fournit pas de
 CRC d'enveloppe. Les variantes d'autres composants KeeLoq, les préambules modifiés,
 la FSK et les formats de fichier limités à 64 bits ne sont pas pris en charge.
@@ -46,7 +47,9 @@ Référence du format : [Microchip HCS301 DS21143C, §4, figures 9-4/9-5 et tabl
 
 Le callback radio copie seulement une impulsion dans une file de taille bornée,
 sans attente ni allocation. L'analyse et les appels radio se font dans le thread
-de l'application ; le dessin lit une copie du modèle protégée par mutex.
+de l'application ; le dessin lit une copie du modèle protégée par mutex. Une touche
+ne change que le modèle sous ce mutex : la radio est démarrée ou arrêtée une fois
+le mutex rendu, pour que le dessin n'attende jamais le bus SPI.
 
 Quand la file est pleine, l'ISR abandonne l'intervalle et compte la perte. Le
 prochain intervalle mis en file porte ce compte : le décodeur repart de zéro à cet

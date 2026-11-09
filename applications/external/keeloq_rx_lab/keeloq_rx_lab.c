@@ -24,6 +24,14 @@ typedef enum {
     LabErrorRadio,
 } LabError;
 
+// What the application thread has to do with the radio after an input
+typedef enum {
+    LabActionNone,
+    LabActionStartRx,
+    LabActionStopRx,
+    LabActionExit,
+} LabAction;
+
 typedef struct {
     uint32_t duration_us;
     uint16_t lost_before; // Intervals dropped on a full queue just before this one
@@ -59,7 +67,7 @@ typedef struct {
 
 static const uint32_t frequencies[] = {315000000, 433920000, 868350000};
 static const char* const frequency_labels[] = {"315.00 MHz", "433.92 MHz", "868.35 MHz"};
-static const char* const menu[] = {"Capturer", "Analyser", "Demo locale", "Informations"};
+static const char* const menu[] = {"Capture", "Analyze", "Local demo", "About"};
 
 static void lab_capture_callback(bool level, uint32_t duration, void* context) {
     LabApp* app = context;
@@ -108,51 +116,53 @@ static void lab_draw(Canvas* canvas, void* context) {
     case ScreenCapture:
         canvas_draw_str(canvas, 0, 23, frequency_labels[m.frequency]);
         if(m.error == LabErrorRadio) {
-            canvas_draw_str(canvas, 0, 35, "Radio indisponible");
+            canvas_draw_str(canvas, 0, 35, "Radio unavailable");
         } else {
-            canvas_draw_str(canvas, 0, 35, "Ecoute HCS301 / 66 bits");
+            canvas_draw_str(canvas, 0, 35, "Listening: HCS301 / 66 bits");
             if(m.lost == 0) {
-                canvas_draw_str(canvas, 0, 47, "Attente d'une trame...");
+                canvas_draw_str(canvas, 0, 47, "Waiting for a frame...");
             } else {
                 // Dropped intervals only cost the frame they fell in.
-                snprintf(line, sizeof(line), "Attente, pertes: %" PRIu32, m.lost);
+                snprintf(line, sizeof(line), "Waiting, lost: %" PRIu32, m.lost);
                 canvas_draw_str(canvas, 0, 47, line);
             }
         }
-        canvas_draw_str(canvas, 0, 63, "Retour: arreter");
+        canvas_draw_str(canvas, 0, 63, "Back: stop");
         break;
     case ScreenFrame:
         if(!m.has_frame) {
-            canvas_draw_str(canvas, 0, 28, "Aucune trame capturee");
-            canvas_draw_str(canvas, 0, 44, "Retour: menu");
+            canvas_draw_str(canvas, 0, 28, "No frame captured");
+            canvas_draw_str(canvas, 0, 44, "Back: menu");
             break;
         }
         snprintf(line, sizeof(line), "Serial: %07" PRIX32 "  Btn: %X", m.frame.serial,
                  (unsigned)m.frame.button);
         canvas_draw_str(canvas, 0, 22, line);
-        snprintf(line, sizeof(line), "Bloc: %08" PRIX32, m.frame.hopping_opaque);
+        snprintf(line, sizeof(line), "Block: %08" PRIX32, m.frame.hopping_opaque);
         canvas_draw_str(canvas, 0, 32, line);
         snprintf(line, sizeof(line), "Bat:%u Rpt:%u Te:%u us", (unsigned)m.frame.battery_low,
                  (unsigned)m.frame.repeat, (unsigned)m.frame.te_us);
         canvas_draw_str(canvas, 0, 42, line);
-        canvas_draw_str(canvas, 0, 52, "Compteur: inconnu");
-        canvas_draw_str(canvas, 0, 63, m.synthetic ? "DEMO / aucun signal RF" : "Non authentifie / 66 bits");
+        canvas_draw_str(canvas, 0, 52, "Counter: unknown");
+        canvas_draw_str(canvas, 0, 63, m.synthetic ? "DEMO / no RF signal" : "Not authenticated / 66 bits");
         break;
     case ScreenInfo:
         if(m.info_page == 0) {
-            canvas_draw_str(canvas, 0, 24, "Reception uniquement");
-            canvas_draw_str(canvas, 0, 36, "Aucune ouverture");
-            canvas_draw_str(canvas, 0, 48, "Aucun demarrage");
+            canvas_draw_str(canvas, 0, 24, "Receive only");
+            canvas_draw_str(canvas, 0, 36, "Opens nothing");
+            canvas_draw_str(canvas, 0, 48, "Starts nothing");
         } else {
-            canvas_draw_str(canvas, 0, 24, "Rejeu: risque de desync,");
-            canvas_draw_str(canvas, 0, 36, "desappairage / blacklist");
-            canvas_draw_str(canvas, 0, 48, "Source: FAQ Unleashed");
+            canvas_draw_str(canvas, 0, 24, "Replay: risk of desync,");
+            canvas_draw_str(canvas, 0, 36, "unpairing / blacklist");
+            canvas_draw_str(canvas, 0, 48, "Source: Unleashed FAQ");
         }
-        canvas_draw_str(canvas, 0, 63, "< > page / Retour: menu");
+        canvas_draw_str(canvas, 0, 63, "< > page / Back: menu");
         break;
     }
 }
 
+// The radio is driven from the application thread, and never with the model mutex held:
+// the draw callback takes that mutex, and must not wait for the SPI bus.
 static void lab_stop_rx(LabApp* app) {
     if(app->capturing) {
         subghz_devices_stop_async_rx(app->radio);
@@ -162,79 +172,88 @@ static void lab_stop_rx(LabApp* app) {
     }
 }
 
-// All model changes and radio operations run on the application thread.
-static void lab_start_rx(LabApp* app) {
+// Returns false when the radio cannot listen on this frequency
+static bool lab_start_rx(LabApp* app, unsigned frequency_index) {
     lab_stop_rx(app);
     furi_message_queue_reset(app->pulses);
     app->isr_lost = 0;
     hcs301_rx_reset(&app->rx);
-    app->model.screen = ScreenCapture;
-    app->model.has_frame = false;
-    app->model.synthetic = false;
-    app->model.lost = 0;
-    app->model.error = LabErrorRadio;
-    if(!app->radio_ready) return;
-    const uint32_t frequency = frequencies[app->model.frequency];
-    if(!subghz_devices_is_frequency_valid(app->radio, frequency)) return;
+    if(!app->radio_ready) return false;
+    const uint32_t frequency = frequencies[frequency_index];
+    if(!subghz_devices_is_frequency_valid(app->radio, frequency)) return false;
     subghz_devices_reset(app->radio);
     subghz_devices_idle(app->radio);
     subghz_devices_load_preset(app->radio, FuriHalSubGhzPresetOok650Async, NULL);
     subghz_devices_set_frequency(app->radio, frequency);
     subghz_devices_flush_rx(app->radio);
     app->capturing = true;
-    app->model.error = LabErrorNone;
     subghz_devices_start_async_rx(app->radio, lab_capture_callback, app);
+    return true;
 }
 
-static bool lab_handle_input(LabApp* app, const InputEvent* event) {
+static LabAction lab_model_capture(LabModel* model) {
+    model->screen = ScreenCapture;
+    model->has_frame = false;
+    model->synthetic = false;
+    model->lost = 0;
+    model->error = LabErrorNone;
+    return LabActionStartRx;
+}
+
+// Changes the model only, with its mutex held, and says what the radio has to do
+static LabAction lab_handle_input(LabModel* model, const InputEvent* event) {
     if(event->key == InputKeyBack) {
-        lab_stop_rx(app);
-        if(app->model.screen == ScreenMenu) return false;
-        app->model.screen = ScreenMenu;
-    } else if(app->model.screen == ScreenMenu) {
+        if(model->screen == ScreenMenu) return LabActionExit;
+        model->screen = ScreenMenu;
+        return LabActionStopRx;
+    }
+
+    if(model->screen == ScreenMenu) {
         switch(event->key) {
         case InputKeyUp:
-            app->model.selection = (app->model.selection + COUNT_OF(menu) - 1) % COUNT_OF(menu);
+            model->selection = (model->selection + COUNT_OF(menu) - 1) % COUNT_OF(menu);
             break;
         case InputKeyDown:
-            app->model.selection = (app->model.selection + 1) % COUNT_OF(menu);
+            model->selection = (model->selection + 1) % COUNT_OF(menu);
             break;
         case InputKeyLeft:
-            app->model.frequency = (app->model.frequency + COUNT_OF(frequencies) - 1) % COUNT_OF(frequencies);
+            model->frequency =
+                (model->frequency + COUNT_OF(frequencies) - 1) % COUNT_OF(frequencies);
             break;
         case InputKeyRight:
-            app->model.frequency = (app->model.frequency + 1) % COUNT_OF(frequencies);
+            model->frequency = (model->frequency + 1) % COUNT_OF(frequencies);
             break;
         case InputKeyOk:
-            if(app->model.selection == 0) {
-                lab_start_rx(app);
-            } else if(app->model.selection == 1) {
-                app->model.screen = ScreenFrame;
-            } else if(app->model.selection == 2) {
-                app->model.frame = (Hcs301Frame){
+            if(model->selection == 0) {
+                return lab_model_capture(model);
+            } else if(model->selection == 1) {
+                model->screen = ScreenFrame;
+            } else if(model->selection == 2) {
+                model->frame = (Hcs301Frame){
                     .hopping_opaque = UINT32_C(0x89ABCDEF),
                     .serial = UINT32_C(0x01234567),
                     .button = 2,
                     .te_us = 400,
                 };
-                app->model.has_frame = true;
-                app->model.synthetic = true;
-                app->model.screen = ScreenFrame;
+                model->has_frame = true;
+                model->synthetic = true;
+                model->screen = ScreenFrame;
             } else {
-                app->model.info_page = 0;
-                app->model.screen = ScreenInfo;
+                model->info_page = 0;
+                model->screen = ScreenInfo;
             }
             break;
         default:
             break;
         }
-    } else if(app->model.screen == ScreenCapture && event->key == InputKeyOk) {
-        lab_start_rx(app);
-    } else if(app->model.screen == ScreenInfo &&
-              (event->key == InputKeyLeft || event->key == InputKeyRight)) {
-        app->model.info_page ^= 1;
+    } else if(model->screen == ScreenCapture && event->key == InputKeyOk) {
+        return lab_model_capture(model);
+    } else if(
+        model->screen == ScreenInfo &&
+        (event->key == InputKeyLeft || event->key == InputKeyRight)) {
+        model->info_page ^= 1;
     }
-    return true;
+    return LabActionNone;
 }
 
 int32_t keeloq_rx_lab_app(void* context) {
@@ -265,8 +284,19 @@ int32_t keeloq_rx_lab_app(void* context) {
         const uint32_t wait = app->capturing ? 0 : 20;
         if(furi_message_queue_get(app->input, &input, wait) == FuriStatusOk) {
             furi_mutex_acquire(app->mutex, FuriWaitForever);
-            running = lab_handle_input(app, &input);
+            const LabAction action = lab_handle_input(&app->model, &input);
+            const unsigned frequency = app->model.frequency;
             furi_mutex_release(app->mutex);
+
+            if(action == LabActionExit) {
+                running = false;
+            } else if(action == LabActionStopRx) {
+                lab_stop_rx(app);
+            } else if(action == LabActionStartRx && !lab_start_rx(app, frequency)) {
+                furi_mutex_acquire(app->mutex, FuriWaitForever);
+                app->model.error = LabErrorRadio;
+                furi_mutex_release(app->mutex);
+            }
             redraw = true;
         }
         if(app->capturing) {
