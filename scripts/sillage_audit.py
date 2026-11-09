@@ -76,6 +76,31 @@ def function_body(text, name):
     return text[match.end() : position - 1]
 
 
+def blank_literals(text):
+    """C source with comments, strings and character constants blanked: braces and calls
+    found in what is left are real ones. Lengths and line breaks are kept"""
+
+    def blank(match):
+        return re.sub(r"[^\n]", " ", match.group(0))
+
+    return re.sub(
+        r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'",
+        blank,
+        text,
+        flags=re.S,
+    )
+
+
+def function_bodies(text):
+    """Name, body and offset of the body of each function defined at the start of a line"""
+    for match in re.finditer(r"^[A-Za-z_][\w \*]*\b(\w+)\([^;{}]*\)\s*\{", text, re.M):
+        depth, position = 1, match.end()
+        while depth and position < len(text):
+            depth += {"{": 1, "}": -1}.get(text[position], 0)
+            position += 1
+        yield match.group(1), text[match.end() : position - 1], match.end()
+
+
 def source_files():
     for folder in ("applications", "lib", "targets", "furi"):
         for path in (ROOT / folder).rglob("*"):
@@ -330,6 +355,59 @@ def check_rolling_codes():
     )
 
 
+# Frees that the order check below reports, read one by one and found harmless
+TEARDOWN_REVIEWED = {
+    # The music mutex: only the main loop and the music worker, freed just before, take it
+    ("doom/doom.c", "plugin_state->music_instance->model_mutex"),
+    # Its timer takes the mutex, freed after it, and never touches the queue
+    ("metronome/metronome.c", "event_queue"),
+}
+
+
+def check_app_teardown():
+    """Until its view port is removed and its timers are freed, an app's callbacks still run
+    on other threads: what they use must not be freed before. Six apps were fixed for this in
+    slg-008, two more since. Text order only, so each new report has to be read"""
+    external = ROOT / "applications/external"
+    early = []
+    for path in sorted(external.rglob("*.c")):
+        text = path.read_text(errors="ignore")
+        if "gui_add_view_port(" not in text:
+            continue
+        name = path.relative_to(external).as_posix()
+        bodies = list(function_bodies(blank_literals(text)))
+        # The view port is removed here, or in a function of this file that is called here
+        removers = [f for f, body, _ in bodies if "gui_remove_view_port(" in body]
+        removed = re.compile(
+            r"\b(?:gui_remove_view_port|" + "|".join(removers) + r")\("
+        )
+        for _, body, offset in bodies:
+            added = body.find("gui_add_view_port(")
+            if added < 0:
+                continue
+            last_timer = body.rfind("furi_timer_free(")
+            for match in re.finditer(
+                r"furi_(?:message_queue|mutex)_free\(([^)]*)\)", body
+            ):
+                if (
+                    match.start() < added
+                    or (name, match.group(1).strip()) in TEARDOWN_REVIEWED
+                ):
+                    continue
+                # The draw and input callbacks run while the view port is on the GUI
+                on_screen = not removed.search(body, added, match.start())
+                # A timer callback runs until its timer is freed
+                before_timer = match.start() < last_timer
+                if on_screen or before_timer:
+                    line = text.count("\n", 0, offset + match.start()) + 1
+                    early.append(f"{name}:{line} {match.group(0)}")
+    check(
+        "apps free their queues and mutexes after the view port and the timers",
+        not early,
+        "; ".join(early),
+    )
+
+
 def check_strings():
     found = []
     for path in source_files():
@@ -378,6 +456,7 @@ def main():
         check_external_radio,
         check_region,
         check_rolling_codes,
+        check_app_teardown,
         check_strings,
         check_identity,
     ):

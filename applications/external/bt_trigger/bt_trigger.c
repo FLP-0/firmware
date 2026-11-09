@@ -127,11 +127,11 @@ __int32_t bt_trigger_app(void* p) {
     bt_keys_storage_set_default_path(app->bt);
     furi_check(bt_profile_restore_default(app->bt));
 
-    //Freeing memory
-    furi_message_queue_free(event_queue);
     //Freeing timer
     furi_timer_free(timer);
     cleanUpBeforeYouLeave(app);
+    //Freeing memory: the timer and the input callback write to this queue, so it goes last
+    furi_message_queue_free(event_queue);
 
     return 0;
 }

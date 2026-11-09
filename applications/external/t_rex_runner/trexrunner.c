@@ -281,9 +281,10 @@ int32_t trexrunner_app() {
     gui_remove_view_port(gui, view_port);
     furi_record_close("gui");
     view_port_free(view_port);
+    // The timer callback takes the mutex: the timer goes first
+    furi_timer_free(game_state->timer);
     furi_message_queue_free(event_queue);
     furi_mutex_free(game_state->mutex);
-    furi_timer_free(game_state->timer);
     free(game_state);
 
     return 0;

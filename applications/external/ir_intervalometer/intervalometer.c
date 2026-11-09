@@ -779,12 +779,15 @@ cleanup:
             furi_hal_power_disable_otg();
         }
     }
+    // The timer callback takes the mutex: the timer goes first
+    if(fv_priv && fv_priv->timer) {
+        furi_timer_free(fv_priv->timer);
+    }
     if(event_queue) {
         furi_message_queue_free(event_queue);
     }
     if(fv_priv) {
         furi_mutex_free(fv_priv->mutex);
-        furi_timer_free(fv_priv->timer);
     }
     free(fv_priv);
     return ret;
