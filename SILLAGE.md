@@ -4,6 +4,26 @@
 
 Sillage n'est affilié ni à Flipper Devices, ni à Momentum, ni à Unleashed, ni à RogueMaster.
 
+## Travaux des 9 et 10 novembre 2026, avant `slg-009`
+
+Une revue du firmware et ses suites, faites dans une session cloud **sans Flipper** : rien de cette section n'a tourné sur un appareil, rien n'est installé, et aucune version n'est taguée. Le détail, les preuves et ce qui n'a pas été relu sont dans [`documentation/REVUE_SLG_009.md`](documentation/REVUE_SLG_009.md).
+
+**Ce qui change :**
+- **Verrou radio :** chaque passage en émission est jugé sur la fréquence relue dans la puce, même avec une émission déjà ouverte. Un preset ne peut plus écrire que les registres de configuration, pour la radio interne comme pour l'externe. Le pré-contrôle juge la fréquence où la puce se règle vraiment. La revue avait trouvé trois façons de contourner le verrou sans sortir de l'API du firmware.
+- **Trois apps :** BT Trigger, IR Intervalometer et T-Rex Runner libèrent leur minuteur avant ce que son rappel utilise.
+- **Plantages :** l'écran affiche le même message nettoyé que le journal, et le Passeport signale un plantage dont l'adresse n'a pas pu être gardée.
+- **KeeLoq RX Lab :** textes en anglais à l'écran, radio pilotée hors du mutex du dessin. L'app reste passive.
+- **Animations :** Grain, Marée et Régate s'ajoutent aux neuf. Le Grain ne sort que si la mer du Passeport n'est plus calme.
+- **Vérifications :** `scripts/sillage_art_check.py` contrôle les animations contre la charte, l'audit passe de 54 à 64 contrôles, et les tests natifs de 2275 à plus de 100 000 contrôles.
+
+**Vérifié dans cette session :** tests natifs avec ASan et UBSan, audit, contrôle des animations, `./fbt lint`, `lint_py`, `fap_dist`, `updater_package` et la compilation du firmware de test.
+
+**Pas encore vérifié, faute d'appareil :**
+- tout le verrou modifié : les refus, une émission autorisée, et les deux nouveaux tests de la suite `subghz`
+- les trois animations sur le LCD, et leur cadence
+- les quatre apps touchées, l'écran de plantage et la page firmware du Passeport
+- le comportement du CC1101 décrit au constat 2 de la revue, qui vient de sa fiche technique et non d'un essai
+
 ## Ajout du 6 novembre 2026 : KeeLoq RX Lab
 
 Une application externe de réception passive HCS301 est ajoutée dans
@@ -75,7 +95,7 @@ L'API du firmware est en version 88.6, contre 87.1 pour Momentum et 88.2 pour l'
 - **Budget radio qui survit au redémarrage :** depuis `slg-003`, voir [`documentation/CONFORMITE_UE.md`](documentation/CONFORMITE_UE.md).
 - **Budget radio :** temps restant par bande et dernier refus, dans le menu `Momentum > Protocols > Radio Budget` et sur une page du Passeport (gauche et droite).
 - **Refus expliqués :** Sub-GHz indique la cause (fréquence, bord de bande, budget et attente en minutes, module externe, code tournant).
-- **Journal d'émission :** désactivé par défaut, `Sub-GHz > Radio Settings > TX Journal`. Il écrit la date, la fréquence, la durée et le résultat dans `/ext/subghz/tx_journal.log`, avec rotation à 64 Ko.
+- **Journal d'émission :** désactivé par défaut, `Sub-GHz > Radio Settings > TX Journal`. Il écrit la date, la fréquence, la durée et le résultat dans `/ext/subghz/tx_journal.log`, avec rotation à 64 Ko. Seule l'app Sub-GHz l'écrit : une émission lancée par la ligne de commande ou par une autre app n'y figure pas.
 - **Passeport en 3 pages :** clic droit depuis l'accueil, puis gauche et droite pour changer de page. Identité, budget radio en jauges de chevrons mises à jour en direct, et état du firmware.
 - **Journal des plantages :** à la fermeture de l'écran de plantage, une ligne dans `/ext/sillage/crashes.log` donne la date, la version, le message, les adresses, le thread et le temps depuis le démarrage. Au-delà de 16 Ko, le fichier devient `crashes.old.log`.
 - **Mention légale :** premier écran de `Settings > About`.
@@ -84,7 +104,7 @@ L'API du firmware est en version 88.6, contre 87.1 pour Momentum et 88.2 pour l'
 - **`loader open` :** indique quand une app attend une réponse sur l'appareil, au lieu de sembler bloqué.
 - **Outils :** `scripts/sillage_device_check.py` lit l'état de l'appareil sans rien émettre, et `scripts/sillage_screen.py` enregistre son écran en PNG.
 - **Nom :** origine `Sillage`, versions `slg-001`, `slg-002`… Les chemins internes Momentum et l'app de réglages ne changent pas, pour garder ta carte SD et tes Asset Packs.
-- **Vérifications :** `scripts/sillage_host_tests.sh`, `scripts/sillage_audit.py` et de nouveaux tests unitaires Sub-GHz.
+- **Vérifications :** `scripts/sillage_host_tests.sh`, `scripts/sillage_audit.py`, `scripts/sillage_art_check.py` et de nouveaux tests unitaires Sub-GHz.
 
 ## Ce qui a été retiré, et pourquoi
 

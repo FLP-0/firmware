@@ -18,11 +18,12 @@ La référence est l'annexe de la décision 2006/771/CE, remplacée par la [déc
 
 ## Où le contrôle a lieu
 
-- **Fréquence :** le noyau relit la fréquence réellement réglée dans la puce au moment d'émettre, quel que soit le code qui a écrit ses registres. Un preset personnalisé ne peut donc pas contourner le contrôle.
+- **Fréquence :** le noyau relit la fréquence réellement réglée dans la puce à chaque passage en émission, quel que soit le code qui a écrit ses registres, et même si une émission est déjà ouverte. Avant le 10 novembre 2026, seul le premier passage était jugé.
+- **Presets :** un preset, y compris celui d'un fichier de la carte SD, n'écrit que les registres de configuration de la puce. Les commandes qui la mettent en émission sont écartées, et le mode « émettre après un paquet reçu » devient « repos ». Avant cette date, un preset pouvait contourner le contrôle. Ce filtre vient de la lecture de la fiche technique du CC1101, et n'a pas encore été essayé sur un appareil.
 - **Budget :** `furi_hal_subghz_tx()` et `furi_hal_subghz_start_async_tx()` refusent quand le budget est épuisé. Un signal asynchrone en cours est coupé à la fin du budget, même s'il est sans fin.
 - **Puissance :** seules les valeurs de PATable des presets d'origine passent, y compris depuis un fichier sur la carte SD. Le réglage `TX Power` reste, car il ne peut que baisser la puissance.
 - **Région :** la table UE s'applique sur tout appareil. Un fichier de région sur la carte SD est lu puis ignoré.
-- **CC1101 externe :** réception seule, car l'antenne et l'amplificateur sont inconnus.
+- **CC1101 externe :** réception seule, car l'antenne et l'amplificateur sont inconnus. Ses presets passent par le même filtre.
 - **Codes tournants :** lecture et sauvegarde possibles, envoi refusé.
 - **Réception :** inchangée sur toute la plage du CC1101.
 
@@ -32,7 +33,7 @@ La référence est l'annexe de la décision 2006/771/CE, remplacée par la [déc
 - **Largeur du signal :** la marge de 12,5 kHz réduit le risque de déborder d'une bande, sans le supprimer. Elle ne dépend pas du preset et ne couvre ni une FSK à forte déviation, jusqu'à ±47,6 kHz, ni la tolérance du quartz. Près d'un bord, préfère une fréquence plus centrale.
 - **Marquage CE :** un firmware modifié peut sortir du cadre de la déclaration de conformité du fabricant, au titre de la directive 2014/53/UE. C'est aussi pour cette raison que le dépôt reste privé : distribuer un produit radio engage d'autres obligations.
 - **Redémarrage :** le temps d'émission utilisé est recopié dans deux registres de l'horloge sauvegardée. Il survit à un redémarrage et à une mise à jour, et reste compté jusqu'à une heure après la dernière copie. Trois cas le perdent ou le raccourcissent : une réinitialisation d'usine, une batterie entièrement vide et une horloge avancée à la main. Si l'appareil plante en pleine émission, ce qui a suivi la dernière copie est perdu : les apps la déclenchent toutes les 100 à 333 ms en suivant leur signal.
-- **Apps installées à la main :** le contrôle couvre le firmware et ses API. Une FAP qui pilote directement le bus SPI de la radio peut le contourner. De même, une app qui garde la puce en émission par `furi_hal_subghz_tx()` sans signal asynchrone n'est coupée que si elle interroge `furi_hal_subghz_tx_is_within_budget()`, ce que fait la commande `subghz tx_carrier` du CLI. Le budget reste compté dans tous les cas.
+- **Apps installées à la main :** le contrôle couvre le firmware et ses API. Une FAP qui pilote directement le bus SPI de la radio peut le contourner. Le pilote du CC1101 externe est lui-même un plugin chargé depuis la carte SD : remplacé par un autre, il échappe à la règle « réception seule ». De même, une app qui garde la puce en émission par `furi_hal_subghz_tx()` sans signal asynchrone n'est coupée que si elle interroge `furi_hal_subghz_tx_is_within_budget()`, ce que fait la commande `subghz tx_carrier` du CLI. Le budget reste compté dans tous les cas.
 - **Rejeu RAW :** rejouer un enregistrement brut reste possible, dans les limites de fréquence et de temps d'émission. Le firmware ne peut pas savoir ce qu'il contient, et ne pas brouiller ni déclencher le matériel d'autrui reste de ta responsabilité.
 - **Autres radios :** le contrôle porte sur le Sub-GHz. Le Bluetooth reste géré par la pile radio d'origine. Les modules externes sur GPIO (ESP32, nRF24) échappent à ce firmware : les apps d'attaque ont été retirées, mais rien n'empêche d'en installer.
 
