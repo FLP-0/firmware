@@ -17,6 +17,10 @@ jobs:
         run: sh scripts/sillage_host_tests.sh
       - name: Static audit
         run: python3 scripts/sillage_audit.py
+      - name: Animations against the charter
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 scripts/sillage_art_check.py
 
   firmware:
     # The firmware build is long, so it only runs on request

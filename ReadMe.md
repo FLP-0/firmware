@@ -16,7 +16,7 @@ Un firmware pour Flipper Zero, basé sur Momentum, avec une émission radio limi
 - **Un journal d'émission optionnel :** pour documenter un audit de ton propre matériel.
 - **Un Passeport utile :** budget radio en direct et état du firmware, d'un clic droit depuis l'accueil.
 - **Un journal des plantages :** sur la carte SD, avec l'adresse du code en cause.
-- **Sa propre identité visuelle :** logo et 9 animations, à cadence lente pour rester lisibles sur le LCD.
+- **Sa propre identité visuelle :** logo et 12 animations, à cadence lente pour rester lisibles sur le LCD.
 
 La réception reste entière sur toute la plage du CC1101. L'émission est limitée à 433,05–434,79 MHz et 868,15–868,55 MHz, à 12,5 kHz au moins des bords depuis `slg-005`, sur la radio interne, et sans codes tournants. 40 apps offensives ou impossibles à contrôler ont été retirées. MFKey et NFC Magic restent, pour tes propres cartes.
 
@@ -49,6 +49,12 @@ bash scripts/sillage_host_tests.sh
 
 ```bash
 python3 scripts/sillage_audit.py
+```
+
+Celui-ci vérifie les animations contre la charte, et demande Pillow :
+
+```bash
+python3 scripts/sillage_art_check.py
 ```
 
 Sur l'appareil, les tests unitaires se compilent avec :

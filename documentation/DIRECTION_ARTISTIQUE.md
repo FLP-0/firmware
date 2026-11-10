@@ -63,6 +63,9 @@ Pas de blague de pirate, de tête de mort, d'argot ou d'emoji. Sillage est un ou
 | ![Écoute](da/Sillage_Ecoute_128x64.gif) | **Écoute.** Un spectre et sa cascade, avec trois signaux nets et rien d'autre : la réception, toujours permise. |
 | ![Bouée](da/Sillage_Bouee_128x64.gif) | **Bouée.** À l'aube, une bouée oscille et clignote, une mouette passe. |
 | ![Abysse](da/Sillage_Abysse_128x64.gif) | **Abysse.** Un aileron passe dans le noir. Le plancton qu'il réveille dessine son sillage, puis s'éteint point par point. Fond noir. |
+| ![Grain](da/Sillage_Grain_128x64.gif) | **Grain.** Un nuage traverse avec son rideau de pluie. La houle grossit dessous, l'aileron tient, puis la mer se calme. |
+| ![Marée](da/Sillage_Maree_128x64.gif) | **Marée.** L'eau monte et descend le long d'une échelle de marée. La lune y pose son reflet, et le sable mouillé sèche derrière elle. |
+| ![Régate](da/Sillage_Regate_128x64.gif) | **Régate.** Des voiles tiennent leur bord au loin. Plus près, d'autres passent et gîtent dans les risées, chacune sur son sillage. |
 
 Les règles :
 
@@ -73,6 +76,10 @@ Les règles :
 - Une boucle sans saut : chaque plan fait un nombre entier de cycles.
 - Deux écrans seulement à fond noir : Phare et Abysse.
 - Une seule idée par animation, sans texte ni bulle.
+
+La pluie du Grain suit la règle de la trame : ses traits ne bougent pas, c'est le rideau qui glisse dessus. Son nuage tient entier sous la barre d'état.
+
+Le Grain ne sort que si la mer du Passeport n'est plus calme, donc à partir d'une humeur de 5 : il sort alors deux fois plus souvent que les autres. Les onze autres sortent par tous les temps. Cette table est dans `scripts/sillage_art.py`, et le réglage `Unlock Anims` de Momentum l'ignore.
 
 ## Hors de l'appareil
 
@@ -92,7 +99,7 @@ Les polices sont Pixelify Sans pour les titres, IBM Plex Sans pour le texte et I
 
 ## Ce qui est couvert
 
-- **Le pack `Sillage` :** 9 animations, 25 icônes et l'animation de passage de niveau. C'est le pack par défaut d'une nouvelle installation et de réglages qui n'en nomment aucun. Si tes réglages en nomment déjà un autre, ils le gardent : le choix se fait dans Momentum > Interface > Graphics > Asset Pack.
+- **Le pack `Sillage` :** 12 animations, 25 icônes et l'animation de passage de niveau. C'est le pack par défaut d'une nouvelle installation et de réglages qui n'en nomment aucun. Si tes réglages en nomment déjà un autre, ils le gardent : le choix se fait dans Momentum > Interface > Graphics > Asset Pack.
 - **Toujours présent :** les diapositives de premier démarrage, l'écran de fin de mise à jour, le logo de l'écran de mise à jour et le fond du Passeport.
 
 Ne changent pas :
@@ -115,3 +122,9 @@ toolchain/arm64-darwin/bin/python3.11 scripts/sillage_art.py --preview documenta
 ```
 
 La première commande réécrit les visuels du firmware. La seconde refait les images de ce document.
+
+Une troisième redessine tout et vérifie ce qui se mesure dans les règles ci-dessus : le format, la cadence, le raccord de la boucle, ce qui bouge sous la barre d'état, une trame qui glisse, le bruit de pixels, les deux fonds noirs, et que le pack du dépôt est bien celui que le script dessine. Elle demande Pillow, et ne dit pas si une animation est réussie.
+
+```bash
+python3 scripts/sillage_art_check.py
+```

@@ -1032,6 +1032,198 @@ def anim_abysse(frames=48):
     return out, ANIM_RATE
 
 
+def anim_grain(frames=54):
+    """A squall crosses the sea. Its rain is a veil whose edges move, and the swell rises under it"""
+    speed, veil_w, fin_x = 4, 40, 30
+    # A flat base and a rounded top, all of it under the status bar
+    lumps = (
+        (-28, 24, 4),
+        (-20, 22, 7),
+        (-7, 22, 8),
+        (8, 22, 8),
+        (21, 23, 6),
+        (30, 25, 3),
+    )
+    out = []
+    for f in range(frames):
+        t = f / frames
+        c = Canvas()
+        # The cloud and its veil are 80 pixels wide and cover 216 in a loop: off the screen at
+        # both ends
+        cx = 167 - speed * f
+        for dx, cy, r in lumps:
+            c.disc(cx + dx, cy, r)
+        c.box(cx - 31, 22, 63, 6)
+        # The base is flat: what the lumps put below it goes, and their curve cuts its corners
+        c.box(cx - 34, 28, 69, 36, PAPER)
+
+        # The swell is higher where the rain meets the sea, and calm again once it has passed
+        veil_x = cx - 16
+
+        def swell(x):
+            u = (x - veil_x) / 46
+            return 0.6 + 3.6 * max(0.0, 1 - u * u) ** 2
+
+        tops = [
+            50 + round(swell(x) * math.sin(2 * math.pi * (x / 26 - 3 * t)))
+            for x in range(128)
+        ]
+        # Behind its wave, so that the water hides the foot of the fin
+        c.stamp(FIN_M, fin_x, tops[fin_x + 5] - len(FIN_M) + 2)
+        for x in range(128):
+            low = 58 + round(
+                0.5 * swell(x) * math.sin(2 * math.pi * (x / 36 - 2 * t) + 1)
+            )
+            for y in range(tops[x] + 1, 64):
+                c.set(x, y, PAPER)
+                c.dot(x, y, 0.5 if y > low else 0.25)
+            c.set(x, tops[x])
+            c.set(x, low)
+            c.set(x, low + 1)
+
+        # The rain does not move: the veil slides over it, slanted one pixel across for three down
+        for y in range(29, 64):
+            left = cx - 22 - (y - 28) // WAKE_RUN
+            for x in range(max(0, left), min(128, left + veil_w + 1)):
+                slant = x + y // WAKE_RUN
+                if (
+                    y < tops[x] - 1
+                    and slant % 6 == 0
+                    and (y + 4 * (slant // 6)) % 9 < 5
+                ):
+                    c.set(x, y)
+        out.append(c)
+    return out, ANIM_RATE
+
+
+def anim_maree(frames=48):
+    """The tide comes in and goes out along a tide pole. The wet sand it leaves dries out"""
+    moon_x = 82
+
+    def beach(x):
+        # The shore rises one pixel for three across
+        return 58 - (x - 58) // WAKE_RUN if x >= 58 else 64
+
+    levels = [44 + round(8 * math.cos(2 * math.pi * f / frames)) for f in range(frames)]
+    # First column of dry sand, frame by frame
+    edges = [58 + WAKE_RUN * (58 - level) for level in levels]
+    out = []
+    for f in range(frames):
+        t = f / frames
+        c = Canvas()
+        c.disc(moon_x, 23, 5)
+
+        edge = edges[f]
+        for x in range(58, 128):
+            c.set(x, beach(x))
+            if x < edge:
+                continue
+            c.set(x, beach(x) + 1)
+            # Sand that the water has just left stays dark, then dries
+            age = next(
+                (a for a in range(1, frames) if x < edges[(f - a) % frames]), frames
+            )
+            for y in range(beach(x) + 2, beach(x) + 5):
+                c.dot(x, y, 0.62 - age * 0.035)
+
+        for x in range(0, min(128, edge)):
+            ripple = round(0.9 * math.sin(2 * math.pi * (x / 18 - 2 * t)))
+            top = levels[f] + (ripple if x < edge - 7 else 0)
+            for y in range(top + 1, min(64, beach(x))):
+                # Darker towards the bottom of the screen, not of the water: the trame stays put
+                c.dot(x, y, min(0.6, 0.22 + (y - 34) * 0.013))
+            c.set(x, top)
+
+        # The moon lays a broken path on the water that reaches it: more of it as the tide rises
+        for y in range(levels[f] + 3, beach(moon_x) - 1):
+            if y % 3:
+                continue
+            half = 1 + (y - levels[f]) // 5
+            x = moon_x + round(1.2 * math.sin(2 * math.pi * (2 * t + y / 9)))
+            c.line(x - half - 1, y - 1, x + half + 1, y - 1, PAPER)
+            c.line(x - half - 2, y, x + half + 2, y, PAPER)
+            c.line(x - half - 1, y + 1, x + half + 1, y + 1, PAPER)
+            c.line(x - half, y, x + half, y)
+
+        # The tide pole: its bands count the height of the water
+        for y in range(19, 64):
+            band = ((y - 19) // 4) % 2 == 0
+            for x in range(22, 26):
+                c.set(x, y, INK if band or x in (22, 25) else PAPER)
+        c.line(21, 18, 26, 18)
+        out.append(c)
+    return out, ANIM_RATE
+
+
+def anim_regate(frames=48):
+    """A regatta. Far sails hold their tack on the horizon, nearer ones pass, heeling in the gusts"""
+    rng = random.Random(27)
+    horizon = 33
+    dashes = [
+        (rng.randrange(124), y, rng.randrange(3, 7))
+        for y in range(horizon + 6, 64, 5)
+        for _ in range(3)
+    ]
+
+    def boat(c, x, deck, height, lean, value=INK, grow=0):
+        main_w, jib_w = height * 5 // 9, height // 3
+        for j in range(-grow, height + grow):
+            row = deck - height + j
+            k = min(max(j, 0), height - 1)
+            shift = lean * (height - k) // height
+            c.line(
+                x - (k * main_w) // height + shift - grow, row, x + shift, row, value
+            )
+            if k >= 3:
+                reach = ((k - 3) * jib_w) // (height - 3)
+                c.line(x + 2 + shift, row, x + 2 + reach + shift + grow, row, value)
+        for k in range(3 + grow):
+            c.line(
+                x - main_w - 1 + k - grow,
+                deck + 1 + k,
+                x + jib_w + 4 - 2 * k + grow,
+                deck + 1 + k,
+                value,
+            )
+
+    def sail(c, x, deck, height, lean):
+        # A band of clear water around the boat keeps it apart from what it passes
+        boat(c, x, deck, height, lean, PAPER, 1)
+        boat(c, x, deck, height, lean)
+        # The wake stays on the water: its dashes do not crawl along with the boat
+        stern = x - height * 5 // 9 - 3
+        for d in range(0, height * 3 // 4):
+            px = stern - d
+            if d < height // 3 or px % 2 == 0:
+                c.set(px, deck + 3 + d // WAKE_RUN)
+
+    out = []
+    for f in range(frames):
+        t = f / frames
+        c = Canvas()
+        c.line(0, horizon, 127, horizon)
+        for x, y, w in dashes:
+            c.line(x, y, x + w, y)
+
+        # Far away, three sails barely move
+        for i, (x0, height) in enumerate(((20, 6), (61, 8), (101, 7))):
+            x = x0 + round(4 * math.sin(2 * math.pi * (t + i / 3)))
+            for j in range(height):
+                c.line(
+                    x - (j * 3) // height, horizon - height + j, x, horizon - height + j
+                )
+
+        # Two boats 72 pixels apart cover 72 pixels in a loop, the near one 144: the loop closes
+        lean = 1 + round(math.sin(2 * math.pi * (2 * t + 0.3)))
+        for k in range(-1, 3):
+            sail(c, -20 + (3 * f) // 2 + 72 * k, 42, 14, lean)
+        lean = 3 + round(1.5 * math.sin(2 * math.pi * 2 * t))
+        for k in range(-1, 2):
+            sail(c, -40 + 3 * f + 144 * k, 57, 30, lean)
+        out.append(c)
+    return out, ANIM_RATE
+
+
 ANIMATIONS = {
     "Sillage_Kelvin_128x64": anim_kelvin,
     "Sillage_Houle_128x64": anim_houle,
@@ -1042,6 +1234,9 @@ ANIMATIONS = {
     "Sillage_Ecoute_128x64": anim_ecoute,
     "Sillage_Bouee_128x64": anim_bouee,
     "Sillage_Abysse_128x64": anim_abysse,
+    "Sillage_Grain_128x64": anim_grain,
+    "Sillage_Maree_128x64": anim_maree,
+    "Sillage_Regate_128x64": anim_regate,
 }
 
 
@@ -1069,16 +1264,26 @@ def write_animation(name, frames, rate, root):
     )
 
 
+# When an animation shows: lowest and highest mood, and its weight in the draw. The mood is the
+# "butthurt" of the firmware, which the Passport shows as the sea: calm up to 4, a swell up to 9,
+# a storm above. The squall only comes once the sea is no longer calm, and then comes often
+ANIMATION_DEFAULT_MOOD = (0, 18, 3)
+ANIMATION_MOODS = {
+    "Sillage_Grain_128x64": (5, 18, 6),
+}
+
+
 def write_manifest(root):
     lines = ["Filetype: Flipper Animation Manifest", "Version: 1", ""]
     for name in ANIMATIONS:
+        low, high, weight = ANIMATION_MOODS.get(name, ANIMATION_DEFAULT_MOOD)
         lines += [
             f"Name: {name}",
-            "Min butthurt: 0",
-            "Max butthurt: 18",
+            f"Min butthurt: {low}",
+            f"Max butthurt: {high}",
             "Min level: 1",
             "Max level: 30",
-            "Weight: 3",
+            f"Weight: {weight}",
             "",
         ]
     (root / "Anims/manifest.txt").write_text("\n".join(lines))

@@ -63,3 +63,24 @@ Max butthurt: 18
 Min level: 1
 Max level: 30
 Weight: 3
+
+Name: Sillage_Grain_128x64
+Min butthurt: 5
+Max butthurt: 18
+Min level: 1
+Max level: 30
+Weight: 6
+
+Name: Sillage_Maree_128x64
+Min butthurt: 0
+Max butthurt: 18
+Min level: 1
+Max level: 30
+Weight: 3
+
+Name: Sillage_Regate_128x64
+Min butthurt: 0
+Max butthurt: 18
+Min level: 1
+Max level: 30
+Weight: 3
