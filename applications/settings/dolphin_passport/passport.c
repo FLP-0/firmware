@@ -12,6 +12,8 @@
 
 #include <momentum/momentum.h>
 
+#include "passport_gauge.h"
+
 // The card's frame and wordmark come from I_passport_128x64. Everything else is drawn here
 #define PASSPORT_REFRESH_MS 1000
 #define PASSPORT_LEFT       6
@@ -73,15 +75,6 @@ static void draw_chevrons(Canvas* canvas, int32_t x, int32_t y, uint32_t count, 
             }
         }
     }
-}
-
-// To the nearest chevron, so that an unused band reads as full. Never down to zero while something
-// is left, so that a nearly empty band does not read as an empty one
-static uint32_t chevrons_for(uint32_t have, uint32_t total, uint32_t count) {
-    if(!total || !have) return 0;
-    if(have >= total) return count;
-    const uint32_t filled = ((uint64_t)have * count + total / 2) / total;
-    return filled ? filled : 1;
 }
 
 static void draw_page_marks(Canvas* canvas, uint8_t page) {
@@ -190,7 +183,7 @@ static void render_radio_page(Canvas* canvas) {
             PASSPORT_LEFT,
             y + 2,
             count,
-            chevrons_for(band.remaining_ms, band.budget_ms, count));
+            passport_gauge_chevrons(band.remaining_ms, band.budget_ms, count));
         y += 18;
     }
 }
@@ -214,9 +207,13 @@ static void render_firmware_page(Canvas* canvas) {
     snprintf(line, sizeof(line), "RAM %u KB", (unsigned int)(memmgr_get_free_heap() / 1024));
     canvas_draw_str_aligned(canvas, PASSPORT_RIGHT, 36, AlignRight, AlignBottom, line);
 
+    // The thread is always recorded, as in device_info. The address is not: the CPU cannot
+    // give it after a stack overflow
     const uint32_t crash_pc = furi_hal_rtc_get_register(FuriHalRtcRegisterFaultPc);
     if(crash_pc) {
         snprintf(line, sizeof(line), "Last crash %08lX", crash_pc);
+    } else if(furi_hal_rtc_get_register(FuriHalRtcRegisterFaultThread)) {
+        snprintf(line, sizeof(line), "Last crash: no address");
     } else {
         snprintf(line, sizeof(line), "No crash recorded");
     }

@@ -2,6 +2,7 @@
 #include <storage/storage.h>
 
 #include "../desktop_i.h"
+#include "../helpers/fault_text.h"
 
 #define DesktopFaultEventExit 0x00FF00FF
 
@@ -23,20 +24,24 @@ void desktop_scene_fault_on_enter(void* context) {
     popup_set_header(
         popup, "Flipper crashed", 64, 6 + STATUS_BAR_Y_SHIFT, AlignCenter, AlignCenter);
 
-    const char* message = (const char*)furi_hal_rtc_get_fault_data();
     const uint32_t pc = furi_hal_rtc_get_register(FuriHalRtcRegisterFaultPc);
     const uint32_t lr = furi_hal_rtc_get_register(FuriHalRtcRegisterFaultLr);
     const uint32_t thread = furi_hal_rtc_get_register(FuriHalRtcRegisterFaultThread);
 
-    // Bounded: after an update, the message pointer may lead anywhere in the flash
-    desktop->fault_text = furi_string_alloc_printf("%.64s", message ? message : "");
+    // Cut short and kept printable, as in the log: after an update, the message pointer may
+    // lead anywhere in the flash
+    char message[FAULT_TEXT_MESSAGE_SIZE];
+    fault_text_copy_message(message, sizeof(message), (const char*)furi_hal_rtc_get_fault_data());
+    desktop->fault_text = furi_string_alloc_set(message);
     if(pc) furi_string_cat_printf(desktop->fault_text, "\nPC %08lX", pc);
     if(lr) furi_string_cat_printf(desktop->fault_text, " LR %08lX", lr);
     if(thread) {
+        char name[FAULT_TEXT_THREAD_SIZE];
+        fault_text_thread(name, thread);
         furi_string_cat_printf(
             desktop->fault_text,
-            "\n%.4s, %lu s after boot",
-            (const char*)&thread,
+            "\n%s, %lu s after boot",
+            name,
             furi_hal_rtc_get_register(FuriHalRtcRegisterFaultUptime) / 1000);
     }
 
@@ -84,19 +89,17 @@ static void desktop_scene_fault_log(void) {
             storage_common_rename(storage, FAULT_LOG_PATH, FAULT_LOG_OLD_PATH);
         }
 
-        // After an update, the message pointer may lead anywhere in the flash
-        char message[65] = {0};
-        const char* fault = (const char*)furi_hal_rtc_get_fault_data();
-        if(fault) strncpy(message, fault, sizeof(message) - 1);
-        for(char* c = message; *c; c++) {
-            if(*c < ' ' || *c > '~' || *c == '"') *c = '?';
-        }
+        // The same text as on the screen
+        char message[FAULT_TEXT_MESSAGE_SIZE];
+        fault_text_copy_message(
+            message, sizeof(message), (const char*)furi_hal_rtc_get_fault_data());
+        char thread[FAULT_TEXT_THREAD_SIZE];
+        fault_text_thread(thread, furi_hal_rtc_get_register(FuriHalRtcRegisterFaultThread));
 
-        const uint32_t thread = furi_hal_rtc_get_register(FuriHalRtcRegisterFaultThread);
         DateTime now;
         furi_hal_rtc_get_datetime(&now);
         FuriString* line = furi_string_alloc_printf(
-            "%04u-%02u-%02u %02u:%02u:%02u %s \"%s\" PC=%08lX LR=%08lX thread=%.4s uptime=%lus\n",
+            "%04u-%02u-%02u %02u:%02u:%02u %s \"%s\" PC=%08lX LR=%08lX thread=%s uptime=%lus\n",
             now.year,
             now.month,
             now.day,
@@ -107,7 +110,7 @@ static void desktop_scene_fault_log(void) {
             message,
             furi_hal_rtc_get_register(FuriHalRtcRegisterFaultPc),
             furi_hal_rtc_get_register(FuriHalRtcRegisterFaultLr),
-            thread ? (const char*)&thread : "?",
+            thread,
             furi_hal_rtc_get_register(FuriHalRtcRegisterFaultUptime) / 1000);
 
         File* file = storage_file_alloc(storage);

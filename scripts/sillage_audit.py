@@ -446,6 +446,13 @@ def check_identity():
         "legal notice is on the device",
         "about_screen_sillage" in read("applications/settings/about/about.c"),
     )
+    fault = read("applications/services/desktop/scenes/desktop_scene_fault.c")
+    check(
+        "the crash message is cut and cleaned for the screen and for the log",
+        fault.count("fault_text_copy_message(") == 2
+        and "%.64s" not in fault
+        and "strncpy(" not in fault,
+    )
 
 
 def main():

@@ -24,3 +24,12 @@ cc -std=c11 -Wall -Wextra -Werror -pedantic -g \
     -o "$OUT/test_hcs301_rx"
 
 "$OUT/test_hcs301_rx"
+
+cc -std=c11 -Wall -Wextra -Werror -pedantic -g \
+    -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -I"$ROOT/applications/services/desktop/helpers" \
+    -I"$ROOT/applications/settings/dolphin_passport" \
+    "$ROOT/scripts/tests/sillage/test_sillage_helpers.c" \
+    -o "$OUT/test_sillage_helpers"
+
+"$OUT/test_sillage_helpers"
